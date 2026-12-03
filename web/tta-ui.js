@@ -501,29 +501,36 @@
       try { await idb.put('tta-probe', new Blob(['x'])); const pb = await idb.get('tta-probe'); await idb.del('tta-probe'); if (!pb) throw new Error('not kept'); }
       catch (e) { LOWMEM = false; T.lowmem = false; plog('JS| mem low-memory mode turned off: this browser cannot keep the saved game files (' + e + ')'); }
     }
-    const want = new Set(packs.map((p) => base + '/_packs/' + p[0] + '.zip?s=' + p[1]));   // the size is part of the address: a browser cache ignores everything after a # , so a changed pack was never fetched again
-    try {
-      if (cache) { for (const k of await cache.keys()) { if (!want.has(k.url.replace(location.origin, '')) && !want.has(k.url)) await cache.delete(k); } }
-      else { for (const k of await idb.keys()) { if (!want.has(k)) await idb.del(k); } }
-    } catch (e) { /* cleaning up is optional */ }
+    const packKey = (p) => base + '/_packs/' + p[0] + '.zip?s=' + p[1] + (p[2] ? '&h=' + String(p[2]).slice(0, 16) : '');
+    const want = new Set(packs.map(packKey));
     plog('JS| startup cache-ready ms=' + Math.round(performance.now() - cachePrepAt) + ' store=' + (cache ? 'cache-api' : 'indexeddb'));
     const mb = (n) => Math.round(n / 1e6);
     const upd = (first) => setStatus(first ? 'Downloading game files' : 'Loading game files',
       mb(got) + ' of ' + mb(total) + ' MB   (' + done + ' of ' + packs.length + ' packs)', total ? got / total : 0);
     let fromNet = false;
     const restoreAt = performance.now();
-    for (const [name, size] of packs) {
+    for (const pack of packs) {
+      const [name, size] = pack;
       const packAt = performance.now();
       const url = base + '/_packs/' + name + '.zip';
-      const key = url + '?s=' + size;
+      const key = packKey(pack);
+      const olderKeys = name === '_code' ? [] : [url + '?s=' + size, url].filter((k) => k !== key);
       let body, putP = null, chunks = null, fresh = false;
       let resp = cache ? await cache.match(key) : null;
-      if (cache && !resp && name !== '_code') {            // copy saved by an older page version (its address had no size in it): keep it, so game art is not downloaded twice
-        const old = await cache.match(url);
-        if (old) { resp = old; try { await cache.put(key, old.clone()); await cache.delete(url); } catch (e) { /* fine */ } }
+      if (cache && !resp) {
+        for (const older of olderKeys) {
+          const old = await cache.match(older);
+          if (old) { resp = old; try { await cache.put(key, old.clone()); await cache.delete(older); } catch (e) { /* fine */ } break; }
+        }
       }
       let blob = null;
-      if (!cache) { try { blob = await idb.get(key); } catch (e) { blob = null; } }
+      if (!cache) {
+        try { blob = await idb.get(key); } catch (e) { blob = null; }
+        for (const older of olderKeys) {
+          if (blob) break;
+          try { const old = await idb.get(older); if (old) { blob = old; await idb.put(key, old); await idb.del(older); } } catch (e) { /* fine */ }
+        }
+      }
       if (blob) body = blob.stream();
       else if (!resp) {
         fromNet = true; fresh = true;
@@ -556,6 +563,10 @@
       plog('JS| startup pack ' + name + ' source=' + source + ' zipMB=' + mb(size) + ' elapsedMs=' + Math.round(performance.now() - packAt) + ' totalMs=' + Math.round(performance.now() - restoreAt));
       await sleep(0);
     }
+    try {
+      if (cache) { for (const k of await cache.keys()) { if (!want.has(k.url.replace(location.origin, '')) && !want.has(k.url)) await cache.delete(k); } }
+      else { for (const k of await idb.keys()) { if (!want.has(k)) await idb.del(k); } }
+    } catch (e) { /* cleaning up is optional */ }
     plog('JS| startup packs-ready elapsedMs=' + Math.round(performance.now() - restoreAt) + ' totalMs=' + Math.round(performance.now() - bootAt));
     plog('JS| mem ALL PACKS LOADED: ' + packs.length + ' packs, ' + mb(total) + ' MB of zips; ' + mbs(MEM.fsBytes) + ' MB held in memory as ' + MEM.fsFiles + ' files; ' + MEM.stubs + ' music files kept in the saved pack (' + mbs(MEM.savedBytes) + ' MB not in memory); lowmem ' + (LOWMEM ? 'on' : 'off') + '; saved copies in ' + (cache ? 'Cache API' : 'IndexedDB'));
     if (T.memBeat) T.memBeat('packs loaded');
@@ -1594,7 +1605,7 @@
   // buttons (the chat menus) miss.
   (function () {
     const DOWN_DELAY = 70, MIN_HOLD = 60;
-    let active = null, last = null, pressed = false, downTimer = null, downPlanned = 0;
+    let active = null, touch = null, pendingRelease = null;
     // Cursor mode (Settings > Touch pointer): the screen is a trackpad. Dragging anywhere moves the glove cursor drawn over the game (the
     // same pointer a desktop shows); a short tap clicks where the cursor is. Tap mode (the default) clicks where the finger lands.
     const cursorOn = () => lsGet('tta_pointer', 'tap') === 'cursor';
@@ -1626,10 +1637,12 @@
       cv.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY,
         screenX: e.screenX, screenY: e.screenY, button: 0, buttons: buttons !== undefined ? buttons : (type === 'mouseup' ? 0 : 1) }));
     }
-    function press() { if (downTimer) { clearTimeout(downTimer); downTimer = null; } if (!pressed) { pressed = true; fire('mousedown', last); } }
+    function press(state) { if (state.downTimer) { clearTimeout(state.downTimer); state.downTimer = null; } if (!state.pressed) { state.pressed = true; fire('mousedown', state.last); } }
+    function flushRelease() { if (pendingRelease) { const release = pendingRelease; pendingRelease = null; clearTimeout(release.timer); release.run(); } }
     document.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !isGame(e.target) || active !== null) return;
-      active = e.pointerId; last = e; e.preventDefault();
+      flushRelease();
+      active = e.pointerId; e.preventDefault();
       if (cursorOn()) {
         const ses = session = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false, dragging: false, timer: null };
         ses.timer = setTimeout(() => {
@@ -1640,9 +1653,9 @@
         showCursor(); return;
       }
       session = null;
+      const state = touch = { last: e, pressed: false, downTimer: null, downPlanned: Date.now() + DOWN_DELAY };
       fire('mousemove', e);
-      downPlanned = Date.now() + DOWN_DELAY;
-      downTimer = setTimeout(press, DOWN_DELAY);
+      state.downTimer = setTimeout(() => press(state), DOWN_DELAY);
     }, { capture: true, passive: false });
     document.addEventListener('pointermove', (e) => {
       if (e.pointerId !== active) return;
@@ -1654,7 +1667,8 @@
         showCursor(); fire('mousemove', gloveAt(), session.dragging ? 1 : 0);
         return;
       }
-      last = e; fire('mousemove', e);
+      if (touch) touch.last = e;
+      fire('mousemove', e);
     }, { capture: true, passive: false });
     const up = (e) => {
       if (e.pointerId !== active) return;
@@ -1671,9 +1685,13 @@
         }
         return;
       }
-      active = null; last = e;
-      const wait = Math.max(0, downPlanned + MIN_HOLD - Date.now());
-      setTimeout(() => { press(); pressed = false; fire('mouseup', e); }, wait);
+      active = null;
+      const state = touch; touch = null;
+      if (!state) return;
+      state.last = e;
+      const release = { run: () => { press(state); fire('mouseup', e); } };
+      release.timer = setTimeout(() => { if (pendingRelease === release) pendingRelease = null; release.run(); }, Math.max(0, state.downPlanned + MIN_HOLD - Date.now()));
+      pendingRelease = release;
     };
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', up, true);
