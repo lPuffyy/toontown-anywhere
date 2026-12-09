@@ -10,7 +10,7 @@ const TEXTURE_PICK_VERSION = 2;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // The HD packs can be rebuilt with the same byte sizes but different bytes (e.g. an
   // RLE fix). Bump this when that happens so cached packs are not reused.
-  const HD_PACK_V = 19;
+  const HD_PACK_V = 101;
   // settings and saved sign-ins were kept under another prefix before: copy them to the current names once, so nobody starts over
   // (the old copies stay where they are, so an older page still finds them)
   try {
@@ -22,23 +22,8 @@ const TEXTURE_PICK_VERSION = 2;
   } catch (e) {}
   // storage names that hold the downloaded game files keep their earlier names, so those 390 MB are not fetched again
   const T = window.ttr = window.tta = {   // (the game code in the server pack still looks for window.ttr)
-    aa: (() => {
-      try {
-        const touchScreen = ('ontouchstart' in document.documentElement) ||
-          (window.matchMedia && matchMedia('(pointer: coarse)').matches);
-        // Smooth edges is on for everyone now. Older builds forced it off on touch
-        // devices to save MSAA cost; migrate that stale value once so the game gets
-        // antialiased cut-out edges. A choice made in Settings after this migration
-        // is still honoured; the one-time flag prevents changing it on every load.
-        if (touchScreen && LS.getItem('tta_smooth_edges_on_v2') !== '1') {
-          LS.setItem('tta_aa', '1');
-          LS.setItem('tta_aa_user_choice', '1');
-          LS.setItem('tta_smooth_edges_on_v2', '1');
-        }
-        const saved = LS.getItem('tta_aa');
-        return saved === '0' ? '0' : '1';
-      } catch (e) { return '1'; }
-    })(),
+    // The context takes this value once. The settings controls read the saved choice.
+    aa: LS.getItem('tta_aa') === '0' ? '0' : '1',
     pyReady: false, go: false, gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', inp: '0,0,0,0,0,0,0,0', camN: 0, txtIn: 0, txtSub: 0, txtVal: '',
     // The game connection normally goes through the same address as the page (via the tunnel). A tester can use the direct route instead by opening
     // the page with ?ws=wss://ws.puffsco.com/ws (remembered on that device; ?ws=off goes back). Only addresses under our own domain are accepted:
@@ -112,7 +97,7 @@ const TEXTURE_PICK_VERSION = 2;
   // No passwords, touches or ongoing frame timings are recorded. At most 400 lines per visit.
   let quietSent = 0, tbLeft = 0, lastQuiet = '';
   let perfNext = 0, perfFollow = 0;
-  const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:|web: (cut-out mode|smooth edges|decal node|extra decal|eye depth|eye smooth|task timing|task cost|task profiling requested)|pnmimage|RLE error/;
+  const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:|web: (cut-out mode|smooth edges|decal node|extra decal|eye depth|eye smooth|starting gag map|battle overhaul|task timing|task cost|task profiling requested)|pnmimage|RLE error/;
   function quietLog(m) {
     if (quietSent >= 400) return;
     let want = false;
@@ -133,6 +118,7 @@ const TEXTURE_PICK_VERSION = 2;
     try { navigator.sendBeacon('/__log', m); } catch (e) {}
   }
   function plog(m) {
+    if (m.startsWith('PY| web: perf device=')) m += ' | browser raf=' + (T.rafFps || '?') + 'Hz pre-game=' + (T.preGameHz || '?') + 'Hz edges=' + T.aa;
     if (LOGGING) { try { navigator.sendBeacon('/__log', m); } catch (e) {} return; }
     if (m.indexOf('JS| env') !== 0) { quietLog(m); return; }
     // the real site: only the screen-fact lines, a few per visit, as a plain request the web server's log records
@@ -185,14 +171,11 @@ const TEXTURE_PICK_VERSION = 2;
     // used by both the canvas and the browser HUD.
     let cap = 2; try { cap = parseFloat(new URLSearchParams(location.search).get('res') || localStorage.getItem('tta_res') || '2') || 2; } catch (e) { cap = 2; }
     cap = Math.max(0.5, Math.min(cap, 2));
-    // Pygbag maps pointer positions from the canvas CSS rectangle to its backing dimensions.
-    // Keep touch browsers at 1:1 for calibrated input. The installed-app lower-resolution
-    // experiment did not improve the measured frame time, so don't keep its touch risk.
-    touchScreen = ('ontouchstart' in document.documentElement) ||
+    touchScreen = navigator.maxTouchPoints > 0 || ('ontouchstart' in document.documentElement) ||
       (window.matchMedia && matchMedia('(pointer: coarse)').matches);
-    pixelRatio = touchScreen ? 1 : Math.min(window.devicePixelRatio || 1, cap);
+    pixelRatio = touchScreen && !T.canvasTouchEnabled ? 1 : Math.min(window.devicePixelRatio || 1, cap);
     T.winW = Math.round(W * pixelRatio); T.winH = Math.round(H * pixelRatio);
-    T.safeL = SAFE.l; T.safeR = SAFE.r; T.safeT = SAFE.t; T.safeB = SAFE.b; T.vh = H;
+    T.safeL = SAFE.l; T.safeR = SAFE.r; T.safeT = SAFE.t; T.safeB = SAFE.b; T.vw = W; T.vh = H;
   }
   function fitTitle() {
     if (typeof title === 'undefined') return;
@@ -554,9 +537,10 @@ const TEXTURE_PICK_VERSION = 2;
     plog('JS| startup engine-ready waitMs=' + Math.round(engineReadyAt - engineWaitAt) + ' totalMs=' + Math.round(engineReadyAt - bootAt));
     setStatus('Checking game files...', '', 0);
     const base = prefs.base;
-    const packKey = (folder, size) => '?s=' + size + (folder === '/_packs_hd/' ? '&v=' + HD_PACK_V : '');
+    const packKey = (folder, size) => '?s=' + size + '&v=' + HD_PACK_V;
     const manifestAt = performance.now();
     const texMode = (() => { try { const v = LS.getItem('tta_textures'); return v == null ? 'original' : v; } catch (e) { return 'original'; } })();
+    T.textureMode = texMode;
     try { LS.setItem('tta_textures_active', texMode); } catch (e) {}
     const packPrefix = (texMode === 'remastered') ? '/_packs_hd' : '/_packs';
     const packsJsonUrl = (texMode === 'remastered') ? (base + '/packs_hd.json?t=' + Date.now()) : (base + '/packs.json?t=' + Date.now());
@@ -856,14 +840,14 @@ const TEXTURE_PICK_VERSION = 2;
     pickTile(92, '🎨  Original Textures', 'Classic look, faster loading', null, '#ffd926', '#8c520d', 'original');
 
     // Remastered tile (world textures 4x; interface textures 2x to limit mobile memory use)
-    pickTile(220, '✨  Remastered Textures', '4× world textures · 2× interface', '⚠ Work in Progress', '#1f4da6', '#0d2a6b', 'remastered');
+    pickTile(220, '✨  Remastered Textures', 'Upscaled textures', '⚠ Work in Progress', '#1f4da6', '#0d2a6b', 'remastered');
 
     // Fine-print note
     const note = el('div', 's', g.card, {
       top: 354 * sc + 'px', left: g.pad + 'px', right: g.pad + 'px',
       fontSize: 11 * sc + 'px', color: '#888', lineHeight: '1.3'
     });
-    note.textContent = 'World textures use a clean 4× resize; interface art is 2× to stay lighter on phones. Changing textures later will restart the game.';
+    note.textContent = 'Remastered maps are upscaled with a 512-pixel size cap. Changing textures later will restart the game.';
   }
   [uField, pField].forEach((f) => {
     f.setAttribute('enterkeyhint', f === pField ? 'go' : 'next');
@@ -1120,7 +1104,12 @@ const TEXTURE_PICK_VERSION = 2;
     let n = 0, t0 = performance.now();
     function tick(t) {
       n++;
-      if (t - t0 >= 500) { if (hud.style.display !== 'none') fps.textContent = Math.round(n * 1000 / (t - t0)) + ' FPS'; n = 0; t0 = t; }
+      if (t - t0 >= 500) {
+        T.rafFps = Math.round(n * 1000 / (t - t0));
+        if (!T.go && !document.hidden && t - t0 < 800) T.preGameHz = T.rafFps;
+        if (hud.style.display !== 'none' && fps.textContent !== T.rafFps + ' FPS') fps.textContent = T.rafFps + ' FPS';
+        n = 0; t0 = t;
+      }
       requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
@@ -1245,14 +1234,29 @@ const TEXTURE_PICK_VERSION = 2;
   // Game controller (standard layout, e.g. Android handhelds): presses the on-screen controls. Left stick or d-pad is the stick,
   // A is JUMP, B is ACTION, X is CAM, Y is TASKS, Select is GAGS, L1/R1 are the tug-of-war buttons. Only when the game would show the controls (even if
   // the player hid them), and not while typing. Like a keyboard, using one hides the on-screen controls (On-screen controls: Auto).
-  let padPrev = [], padSeen = false, padUsed = false;
-  requestAnimationFrame(function padPoll() {
+  function noteInput(kind) {
+    let override = 'auto';
+    try { override = LS.getItem('tta_input_method') || 'auto'; } catch (e) {}
+    T.inputMethod = (override === 'mouse' || override === 'touch' || override === 'controller') ? override : kind;
+  }
+  T.inputMethod = 'mouse';
+  let padPrev = [], padSeen = false, padUsed = false, hadPad = false, nextPadProbe = 0;
+  addEventListener('gamepadconnected', () => { nextPadProbe = 0; });
+  requestAnimationFrame(function padPoll(nowMs) {
     requestAnimationFrame(padPoll);
+    if (!hadPad && nowMs < nextPadProbe) return;
     let p = null;
     try { for (const x of (navigator.getGamepads ? navigator.getGamepads() : [])) if (x && x.connected) { p = x; break; } } catch (e) {}
-    const on = !!p && !!+uiArgs[0] && !textOn;
+    const hadPadLastFrame = hadPad;
+    hadPad = !!p;
+    if (!p) {
+      nextPadProbe = nowMs + 500;
+      if (!hadPadLastFrame) return;
+    }
+    const on = !!p && !!+uiArgs[0] && !textOn && !T.awaySince;
     if (on && (p.buttons.some((b) => b.pressed) || p.axes.slice(0, 2).some((v) => Math.abs(v) > 0.5))) {
       if (!padUsed) { padUsed = true; plog('JS| controller in use'); applyTouchUI(); }
+      noteInput('controller');
     }
     const btn = (i) => on && !!p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5);
     const ax = (i) => (on && p.axes[i]) || 0;
@@ -1273,16 +1277,38 @@ const TEXTURE_PICK_VERSION = 2;
   // ------------------------------------------------------------------ display settings (sign-in screen and in game)
   // The settings cog and the keyboard keys card are described by one spec shared with the native apps (shared/settings-spec.json,
   // served at /_ui/settings-spec.json). This is the same text, used when the spec cannot be fetched; tools/check_spec.py keeps them equal.
-  const SPEC_DEFAULT = {"version":1,"about":"The one description of the settings cog and the keyboard keys card. The web app and every native app build these screens from it (served at /_ui/settings-spec.json; each app also carries this same text as a fallback). A row shows on a platform when its platforms list includes it ('web': the browser app on any device, 'desktop': the Windows, Linux and Mac apps, 'android' and 'ios': the native phone apps). Each app implements the row ids.","title":"Settings","sections":[{"id":"display","title":"Display","rows":[{"id":"window_mode","label":"Window","hint":"Full screen or a window (F11 does the same)","platforms":["desktop"],"choices":[["window","Window"],["full","Full screen"]],"default":"window"},{"id":"window_size","label":"Window size","hint":"Used while it is a window","platforms":["desktop"],"choices":[["1280x720","1280x720"],["1600x900","1600x900"],["1920x1080","1920x1080"],["2560x1440","2560x1440"]],"default":"1280x720"},{"id":"picture_quality","label":"Picture quality","hint":"Lower is smoother on slower devices","platforms":["web","android","ios"],"choices":[["2","Sharp"],["1.5","Balanced"],["1","Fast"],["0.75","Fastest"]],"default":"2"},{"id":"smooth_edges","label":"Smooth edges","hint":"Softens jagged lines; off is faster","choices":[["1","On"],["0","Off"]],"default":"1","restart_note":"Smooth edges changes when the game restarts."},{"id":"fps","label":"Speed counter","hint":"The FPS number at the top","choices":[["1","Show"],["0","Hide"]],"default":"1"},{"id":"cog_level_font_size","label":"Cog Level Font Size","hint":"Changes the level text above Cogs.","platforms":["web"],"choices":[["100","100%"],["125","125%"],["150","150%"],["175","175%"],["200","200%"]],"default":"100"},{"id":"toon_talk_text_size","label":"Toon Talk Text Size","hint":"Preferred maximum text size for Toon speech, chat notifications, and whispers. 100% uses stock chat appearance.","platforms":["web"],"choices":[["75","75%"],["100","100%"],["125","125%"],["150","150%"],["175","175%"],["200","200%"]],"default":"100"},{"id":"textures","label":"Textures","hint":"Original uses authentic textures; Remastered uses upscaled textures","platforms":["web"],"choices":[["original","Original"],["remastered","Remastered"]],"default":"original","restart_note":"Texture changes take effect after restarting the game."}]},{"id":"sound","title":"Sound","rows":[{"id":"mix_others","label":"Other apps’ audio","hint":"Let music from other apps keep playing. The game then follows the silent switch","platforms":["web","ios","android"],"choices":[["0","Pause"],["1","Keep playing"]],"default":"0"},{"id":"volume","type":"slider","label":"Volume","platforms":["desktop"],"min":0,"max":100,"default":"100"}]},{"id":"controls","title":"Controls","rows":[{"id":"touch_ui","label":"On-screen controls","hint":"Auto shows them for touch and hides them while using a keyboard, mouse, or controller","platforms":["web","android","ios"],"choices":[["auto","Auto"],["show","Show"],["hide","Hide"]],"default":"auto"},{"id":"pointer_mode","label":"Touch pointer","hint":"Tap: a touch clicks where it lands. Cursor: drag anywhere to move a cursor, tap to click it","platforms":["web"],"choices":[["tap","Tap"],["cursor","Cursor"]],"default":"tap"},{"id":"stick_sensitivity","type":"slider","label":"Joystick sensitivity","hint":"Low: small pushes walk slowly (finer control). High: the toon speeds up sooner","platforms":["web","ios"],"min":50,"max":160,"default":"100","left":"Gentle","right":"Quick"},{"id":"keys","type":"page","label":"Keyboard keys","platforms":["web","desktop"]}]},{"id":"notifications","title":"Notifications","rows":[{"id":"push","type":"push","platforms":["web"]}]}],"keys":{"title":"Keyboard keys","tip":"Tap an action, then press the key you want for it. The game's own keys keep working too.","waiting":"Press a key... (Esc cancels)","reset":"Use the game's keys","wasd":"Use WASD and Space","wasd_map":{"w":"fwd","s":"back","a":"left","d":"right","space":"jump"},"actions":[{"id":"fwd","label":"Walk forward","game_key":"arrow_up","web_code":"ArrowUp"},{"id":"back","label":"Walk back","game_key":"arrow_down","web_code":"ArrowDown"},{"id":"left","label":"Turn left","game_key":"arrow_left","web_code":"ArrowLeft"},{"id":"right","label":"Turn right","game_key":"arrow_right","web_code":"ArrowRight"},{"id":"jump","label":"Jump","game_key":"control","web_code":"ControlLeft"},{"id":"pie","label":"Throw pie","game_key":"delete","web_code":"Delete"},{"id":"tasks","label":"Tasks","game_key":"end","web_code":"End"},{"id":"gags","label":"Gags","game_key":"home","web_code":"Home"},{"id":"map","label":"Map","game_key":"alt","web_code":"AltLeft"},{"id":"book","label":"Shticker Book","game_key":"f8","web_code":"F8"},{"id":"friends","label":"Friends","game_key":"f7","web_code":"F7"},{"id":"camera","label":"Camera view","game_key":"tab","web_code":"Tab"}]}};
-  let SPEC = SPEC_DEFAULT;
+  const SPEC_DEFAULT = {"version":1,"about":"The one description of the settings cog and the keyboard keys card. The web app and every native app build these screens from it (served at /_ui/settings-spec.json; each app also carries this same text as a fallback). A row shows on a platform when its platforms list includes it ('web': the browser app on any device, 'desktop': the Windows, Linux and Mac apps, 'android' and 'ios': the native phone apps). Each app implements the row ids.","title":"Settings","sections":[{"id":"display","title":"Graphics","rows":[{"id":"window_mode","label":"Window","hint":"Full screen or a window (F11 does the same)","platforms":["desktop"],"choices":[["window","Window"],["full","Full screen"]],"default":"window"},{"id":"window_size","label":"Window size","hint":"Used while it is a window","platforms":["desktop"],"choices":[["1280x720","1280x720"],["1600x900","1600x900"],["1920x1080","1920x1080"],["2560x1440","2560x1440"]],"default":"1280x720"},{"id":"picture_quality","label":"Picture quality","hint":"Lower is smoother on slower devices","platforms":["web","android","ios"],"choices":[["2","Sharp"],["1.5","Balanced"],["1","Fast"],["0.75","Fastest"]],"default":"2"},{"id":"smooth_edges","label":"Smooth edges","hint":"Softens jagged lines; off is faster","choices":[["1","On"],["0","Off"]],"default":"1","restart_note":"Smooth edges changes when the game restarts."},{"id":"fps","label":"Speed counter","hint":"The FPS number at the top","choices":[["1","Show"],["0","Hide"]],"default":"1"},{"id":"textures","label":"Textures","hint":"Original uses authentic textures; Remastered uses upscaled textures","platforms":["web"],"choices":[["original","Original"],["remastered","Remastered"]],"default":"original","restart_note":"Texture changes take effect after restarting the game."},{"id":"ui_style","label":"UI","platforms":["web"],"choices":[["minimalist","Minimalist"],["modern-tt","Modern TT"]],"default":"minimalist"},{"id":"ui_size","label":"UI size","hint":"Normal adapts to your screen. Large enlarges controls and keeps the book at Normal.","platforms":["web"],"choices":[["normal","Normal"],["large","Large"]],"default":"normal"},{"id":"cog_level_font_size","label":"Cog Level Font Size","hint":"Changes the level text above Cogs.","platforms":["web"],"choices":[["100","100%"],["125","125%"],["150","150%"],["175","175%"],["200","200%"]],"default":"100"},{"id":"toon_talk_text_size","label":"Toon Talk Text Size","hint":"Preferred maximum text size for Toon speech, chat notifications, and whispers. 100% uses stock chat appearance.","platforms":["web"],"choices":[["75","75%"],["100","100%"],["125","125%"],["150","150%"],["175","175%"],["200","200%"]],"default":"100"}]},{"id":"sound","title":"Sound","rows":[{"id":"mix_others","label":"Other apps’ audio","hint":"Let music from other apps keep playing. The game then follows the silent switch","platforms":["web","ios","android"],"choices":[["0","Pause"],["1","Keep playing"]],"default":"0"},{"id":"volume","type":"slider","label":"Volume","platforms":["desktop"],"min":0,"max":100,"default":"100"}]},{"id":"controls","title":"Controls","rows":[{"id":"touch_ui","label":"On-screen controls","hint":"Auto shows them for touch and hides them while using a keyboard, mouse, or controller","platforms":["web","android","ios"],"choices":[["auto","Auto"],["show","Show"],["hide","Hide"]],"default":"auto"},{"id":"pointer_mode","label":"Touch pointer","hint":"Tap: a touch clicks where it lands. Cursor: drag anywhere to move a cursor, tap to click it","platforms":["web"],"choices":[["tap","Tap"],["cursor","Cursor"]],"default":"tap"},{"id":"stick_sensitivity","type":"slider","label":"Joystick sensitivity","hint":"Low: small pushes walk slowly (finer control). High: the toon speeds up sooner","platforms":["web","ios"],"min":50,"max":160,"default":"100","left":"Gentle","right":"Quick"},{"id":"keys","type":"page","label":"Keyboard keys","platforms":["web","desktop"]}]},{"id":"notifications","title":"Notifications","rows":[{"id":"push","type":"push","platforms":["web"]}]}],"keys":{"title":"Keyboard keys","tip":"Tap an action, then press the key you want for it. The game's own keys keep working too.","waiting":"Press a key... (Esc cancels)","reset":"Use the game's keys","wasd":"Use WASD and Space","wasd_map":{"w":"fwd","s":"back","a":"left","d":"right","space":"jump"},"actions":[{"id":"fwd","label":"Walk forward","game_key":"arrow_up","web_code":"ArrowUp"},{"id":"back","label":"Walk back","game_key":"arrow_down","web_code":"ArrowDown"},{"id":"left","label":"Turn left","game_key":"arrow_left","web_code":"ArrowLeft"},{"id":"right","label":"Turn right","game_key":"arrow_right","web_code":"ArrowRight"},{"id":"jump","label":"Jump","game_key":"control","web_code":"ControlLeft"},{"id":"pie","label":"Throw pie","game_key":"delete","web_code":"Delete"},{"id":"tasks","label":"Tasks","game_key":"end","web_code":"End"},{"id":"gags","label":"Gags","game_key":"home","web_code":"Home"},{"id":"map","label":"Map","game_key":"alt","web_code":"AltLeft"},{"id":"book","label":"Shticker Book","game_key":"f8","web_code":"F8"},{"id":"friends","label":"Friends","game_key":"f7","web_code":"F7"},{"id":"camera","label":"Camera view","game_key":"tab","web_code":"Tab"}]}};
+  let SPEC = withGraphicsSettings(SPEC_DEFAULT);
+  function withGraphicsSettings(spec) {
+    const display = spec.sections.find((section) => section.id === 'display');
+    if (display) {
+      display.title = 'Graphics';
+      SPEC_DEFAULT.sections.find((section) => section.id === 'display').rows.forEach((row) => {
+        if ((row.id === 'ui_size' || row.id === 'ui_style') && !display.rows.some((entry) => entry.id === row.id)) {
+          display.rows.push(row);
+        }
+      });
+    }
+    return spec;
+  }
   const lsGet = (k, d) => { try { const v = LS.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
   const lsSet = (k, v) => { try { LS.setItem(k, v); } catch (e) {} };
   function applyFps() { fps.style.display = lsGet('tta_fps', '1') === '0' ? 'none' : ''; }
   applyFps();
   const setWrap = el('div', null, root); setWrap.id = 'tta-set'; setWrap.style.display = 'none';
   const mine = (r) => !r.platforms || r.platforms.indexOf('web') >= 0;
-  let setNote = null, setRestart = null;
+  function activeSetting(id) {
+    if (id === 'smooth_edges') return T.aa;
+    if (id === 'textures') return lsGet('tta_textures_active', 'original');
+    return null;
+  }
   const BEHAVIOUR = {        // row id -> [current value, what choosing a value does]; a row this app has no behaviour for is left out
+    ui_size: [() => lsGet('tta_ui_size', 'normal') === 'large' ? 'large' : 'normal', (v) => {
+      if (v === 'normal' || v === 'large') lsSet('tta_ui_size', v);
+    }],
+    ui_style: [() => lsGet('tta_ui_style', 'minimalist'), (v) => {
+      if (v === 'minimalist' || v === 'modern-tt') lsSet('tta_ui_style', v);
+    }],
     picture_quality: [() => String(lsGet('tta_res', '') || '2'), (v) => { lsSet('tta_res', v); relayout(); }],
     smooth_edges: [() => T.aa, (v) => { lsSet('tta_aa', v); lsSet('tta_aa_user_choice', '1'); if (setNote) setNote.style.visibility = v === T.aa ? 'hidden' : ''; if (setRestart) setRestart.style.display = v === T.aa ? 'none' : ''; }],
     fps: [() => lsGet('tta_fps', '1'), (v) => { lsSet('tta_fps', v); applyFps(); }],
@@ -1298,6 +1324,9 @@ const TEXTURE_PICK_VERSION = 2;
       if (setRestart) setRestart.style.display = (v === active) ? 'none' : '';
     }],
     mix_others: [() => lsGet('tta_mix', '0'), (v) => { lsSet('tta_mix', v); try { if (window.ttaAudio && window.ttaAudio.mixOthers) window.ttaAudio.mixOthers(v === '1'); } catch (e) {} }],
+    ui_volume: [() => lsGet('tta_ui_volume', '100'), (v) => { lsSet('tta_ui_volume', v); }],
+    ui_mute: [() => lsGet('tta_ui_mute', '0'), (v) => { lsSet('tta_ui_mute', v); }],
+    input_method: [() => lsGet('tta_input_method', 'auto'), (v) => { lsSet('tta_input_method', v); noteInput(T.inputMethod || 'mouse'); }],
     touch_ui: [() => lsGet('tta_touch', 'auto'), (v) => { lsSet('tta_touch', v); applyTouchUI(); }],
     stick_sensitivity: [() => String(Math.round(stickSens())), (v) => { lsSet('tta_stick', v); try { plog('JS| stick sensitivity set to ' + v); } catch (e) {} }],
     pointer_mode: [() => lsGet('tta_pointer', 'tap'), (v) => { lsSet('tta_pointer', v); if (window.ttaPointerRefresh) window.ttaPointerRefresh(); }],
@@ -1327,7 +1356,16 @@ const TEXTURE_PICK_VERSION = 2;
       const hi = el('span', null, g); hi.textContent = r.right || '';
       inp.addEventListener('input', () => b[1](String(inp.value)));
     };
-    let note = null, restart = null;
+    const notes = new Map();
+    const refreshRestart = () => {
+      let pending = false;
+      for (const [id, note] of notes) {
+        const changed = BEHAVIOUR[id][0]() !== activeSetting(id);
+        note.hidden = !changed;
+        pending ||= changed;
+      }
+      restart.style.display = pending ? '' : 'none';
+    };
     (SPEC.sections || []).forEach((sc) => {
       const rows = (sc.rows || []).filter(mine);
       if (!rows.length) return;
@@ -1341,11 +1379,16 @@ const TEXTURE_PICK_VERSION = 2;
         const b = BEHAVIOUR[r.id];
         if (!b) return;
         if (r.type === 'slider') { slider(r, b); return; }
-        row(r.label, r.hint, r.choices, b[0](), b[1]);
-        if (r.restart_note) { note = setNote = el('div', 'note', card); note.style.visibility = 'hidden'; note.textContent = r.restart_note; }
+        row(r.label, r.hint, r.choices, b[0](), (value) => { b[1](value); refreshRestart(); });
+        if (r.restart_note) {
+          const note = el('div', 'note', card);
+          note.textContent = r.restart_note;
+          notes.set(r.id, note);
+        }
       });
     });
-    restart = setRestart = el('button', 'act', card); restart.textContent = 'Restart game now'; restart.style.display = 'none';
+    const restart = el('button', 'act', card); restart.textContent = 'Restart game now';
+    refreshRestart();
     restart.addEventListener('click', () => location.reload());
     const done = el('button', 'act done', card); done.textContent = 'Done';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
@@ -1356,7 +1399,7 @@ const TEXTURE_PICK_VERSION = 2;
     (SPEC.sections || []).forEach((sc) => (sc.rows || []).filter(mine).forEach((r) => {
       if (r.type === 'push' || r.type === 'page') out.push({ section: sc.title, id: r.id, type: r.type, label: r.label || (r.type === 'push' ? 'Event notifications' : r.id), hint: r.hint || '' });
       else if (BEHAVIOUR[r.id] && r.type === 'slider') out.push({ section: sc.title, id: r.id, type: 'slider', label: r.label, hint: r.hint || '', min: r.min, max: r.max, left: r.left || '', right: r.right || '' });
-      else if (BEHAVIOUR[r.id]) out.push({ section: sc.title, id: r.id, type: 'choice', label: r.label, hint: r.hint || '', choices: r.choices, restart: r.restart_note || '' });
+      else if (BEHAVIOUR[r.id]) out.push({ section: sc.title, id: r.id, type: 'choice', label: r.label, hint: r.hint || '', choices: r.choices, restart: r.restart_note || '', active: activeSetting(r.id) });
     }));
     return JSON.stringify(out);
   };
@@ -1587,7 +1630,7 @@ const TEXTURE_PICK_VERSION = 2;
       const r = await fetch(prefs.base + '/_ui/settings-spec.json', { cache: 'no-cache' });
       if (!r.ok) return;
       const j = await r.json();
-      if (j && j.version === 1 && Array.isArray(j.sections) && j.keys && Array.isArray(j.keys.actions)) { SPEC = j; applyKeySpec(); }
+      if (j && j.version === 1 && Array.isArray(j.sections) && j.keys && Array.isArray(j.keys.actions)) { SPEC = withGraphicsSettings(j); applyKeySpec(); }
     } catch (e) {}
   })();
   const KEYINFO = { ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39],
@@ -1633,6 +1676,7 @@ const TEXTURE_PICK_VERSION = 2;
     if (hud.style.display === 'none' || typing()) return;
     if (e.type === 'keydown' && e.key !== 'Meta') {
       if (!kbUsed) { kbUsed = true; plog('JS| keyboard in use (' + e.code + ')'); applyTouchUI(); }
+      noteInput('mouse');
     }
     const id = keyMap[e.code];
     if (!id || !actTarget[id]) return;
@@ -1681,60 +1725,97 @@ const TEXTURE_PICK_VERSION = 2;
       }
     }, 0);
   }
-  // Touch devices cannot be re-focused from script after a swipe-out/tab-out: only a real
-  // gesture is trusted. Offer one on return; the click/tap also reattaches the WebSocket
-  // input path. Desktop keeps the automatic focus restore below.
-  const resumePad = el('div', 'tta-resume', hud);
-  resumePad.textContent = 'Tap to resume';
+  // The HUD inherits pointer-events:none from the page overlay. The resume
+  // button must opt back in so the gesture reaches it instead of the game.
+  const resumePad = el('button', 'tta-resume', hud);
+  resumePad.type = 'button';
+  resumePad.textContent = touchScreen ? 'Tap to resume' : 'Click to resume';
   resumePad.style.cssText = 'position:fixed;inset:0;display:none;align-items:center;justify-content:center;' +
-    'z-index:2147483647;background:rgba(0,0,0,.45);color:#fff;font-size:26px;font-weight:800;' +
-    '-webkit-user-select:none;user-select:none;touch-action:none;';
-  resumePad.addEventListener('pointerdown', (e) => {
+    'z-index:2147483647;pointer-events:auto;width:100%;height:100%;border:0;cursor:pointer;' +
+    'background:rgba(0,0,0,.45);color:#fff;font-size:26px;font-weight:800;' +
+    '-webkit-user-select:none;user-select:none;touch-action:manipulation;';
+  let resumePending = false;
+  let awayTimeout = null;
+  T.awaySince = 0;
+  T.awayExpired = false;
+  const AWAY_LIMIT = 10 * 60 * 1000;
+  function notifyAway(state) {
+    const net = window.webnet;
+    if (net?.awayCapable && net.state === 'open') net.ws.send('tta-away-v1:' + state);
+  }
+  function expireAway() {
+    if (!T.awaySince || Date.now() - T.awaySince < AWAY_LIMIT) return;
+    T.awayExpired = true;
+    const net = window.webnet;
+    if (net?.state === 'open') net.ws.close(4001, 'Away for 10 minutes');
+  }
+  resumePad.addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
+    resumePending = false;
     resumePad.style.display = 'none';
-    try { window.focus(); } catch (err) {}
-    regainGame('resume tap');
-    const cv = document.querySelector('canvas.emscripten');
-    if (cv) { cv.tabIndex = 0; try { cv.focus({ preventScroll: true }); } catch (err) {} }
     plog('JS| resume tap accepted');
+    if (window.webnet && window.webnet.state === 'closed') {
+      plog('JS| auto reload after connection loss (resume)');
+      location.reload();
+      return;
+    }
+    try { window.focus(); } catch (err) {}
+    if (textOn) {
+      tin.focus({ preventScroll: true });
+    } else {
+      regainGame('resume tap');
+      gameFocus();
+    }
   });
-  function showResumePad(reason) {
-    if (!touchScreen || hud.style.display === 'none' || typing()) return;
+  function markGameAway() {
+    if (hud.style.display !== 'none') {
+      resumePending = true;
+      if (!T.awaySince && !T.awayExpired) {
+        T.awaySince = Date.now();
+        notifyAway('away');
+        awayTimeout = setTimeout(expireAway, AWAY_LIMIT);
+      }
+      Object.keys(st).forEach((key) => { st[key] = 0; gp[key] = 0; });
+      an.touch = an.pad = [0, 0];
+      pushInput();
+      pushAnalog();
+    }
+    releaseAll();
+    if (T.awaySince) {
+      try { window.webnet?.applyAway?.(); }
+      catch (error) { plog('JS| could not apply sleep immediately: ' + error); }
+    }
+    if (keyCapture) keyCapture = null;
+  }
+  T.recoverInput = (reason) => regainGame(reason || 'reconnect');
+  addEventListener('blur', markGameAway);
+  addEventListener('pagehide', markGameAway);
+  function recoverAfterReturn(reason) {
+    if (!resumePending || document.hidden || hud.style.display === 'none' ||
+        resumePad.style.display !== 'none') return;
+    expireAway();
+    clearTimeout(awayTimeout);
+    T.awaySince = 0;
+    if (T.awayExpired) {
+      resumePending = false;
+      return;
+    }
+    const net = window.webnet;
+    if (net?.state === 'open') {
+      notifyAway('return');
+      resumePending = false;
+      regainGame(reason);
+      return;
+    }
     resumePad.style.display = 'flex';
     plog('JS| resume prompt shown after ' + reason);
   }
-  T.recoverInput = (reason) => regainGame(reason || 'reconnect');
-  addEventListener('blur', () => { releaseAll(); if (keyCapture) keyCapture = null; });
-  // A browser may preserve the canvas as active while the native window has lost its keyboard focus.
-  // Blur and refocus it after returning so Panda's input device is reattached too.
-  function recoverAfterReturn(reason) {
-    try { window.focus(); } catch (err) {}
-    regainGame(reason);
-    // Re-focus the canvas unconditionally: after a tab/window switch the canvas can
-    // still be document.activeElement while the browser's key events go somewhere else.
-    const cv = document.querySelector('canvas.emscripten');
-    if (cv) { cv.tabIndex = 0; try { cv.focus({ preventScroll: true }); } catch (err) {} }
-    const a = document.activeElement;
-    plog('JS| return state active=' + (a ? a.tagName + (a.id ? '#' + a.id : '') : 'none') +
-         ' typing=' + typing() + ' hud=' + hud.style.display +
-         ' webnet=' + (window.webnet ? window.webnet.state : '?') +
-         ' focus=' + (document.hasFocus ? document.hasFocus() : '?'));
-    showResumePad(reason);
-    // A backgrounded tab can lose its WebSocket; the server then boots the session
-    // (heartbeat timeout) and leaves the game in a lost-connection state where keys
-    // are ignored. A clean reload reconnects and restores movement reliably.
-    const wn = window.webnet;
-    if (wn && wn.state === 'closed' && hud.style.display !== 'none') {
-      plog('JS| auto reload after connection loss (' + reason + ')');
-      setTimeout(() => location.reload(), 200);
-    }
-  }
-  addEventListener('focus', () => setTimeout(() => recoverAfterReturn('window focus'), 50));
+  addEventListener('focus', () => recoverAfterReturn('window focus'));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { releaseAll(); if (keyCapture) keyCapture = null; }
-    else setTimeout(() => recoverAfterReturn('tab return'), 50);
+    if (document.hidden) markGameAway();
+    else recoverAfterReturn('tab return');
   });
-  addEventListener('pageshow', () => setTimeout(() => recoverAfterReturn('page show'), 50));
+  addEventListener('pageshow', () => recoverAfterReturn('page show'));
   addEventListener('pointerdown', (e) => {
     const cv = document.querySelector('canvas.emscripten');
     if (e.isTrusted && cv && (e.target === cv || cv.contains(e.target))) {
@@ -1750,6 +1831,8 @@ const TEXTURE_PICK_VERSION = 2;
       }
     }
     if (e.pointerType === 'mouse' && !mouseUsed) { mouseUsed = true; plog('JS| mouse in use'); applyTouchUI(); }
+    if (e.pointerType === 'mouse') noteInput('mouse');
+    if (e.pointerType === 'touch') noteInput('touch');
     if (e.pointerType === 'touch' && (kbUsed || mouseUsed || padUsed)) { kbUsed = mouseUsed = padUsed = false; plog('JS| touch in use: controls back'); applyTouchUI(); }
   }, true);
   function wasdMap() {        // the spec names keys the way the native apps do ('w', 'space'); the page uses event codes ('KeyW', 'Space')
@@ -1885,9 +1968,20 @@ const TEXTURE_PICK_VERSION = 2;
   // after the move (a few frames), and held a moment before it is released. Sending all three at once made quick taps on small
   // buttons (the chat menus) miss.
   (function () {
-    // Pygbag already translates native touchstart/move/end into mouse events when
-    // this feature is present. Avoid a second synthetic stream on mobile browsers.
-    if ('ontouchstart' in document.documentElement) return;
+    const nativeTouch = 'ontouchstart' in document.documentElement;
+    const pointerQueue = [];
+    T.enableCanvasPointer = () => {
+      T.canvasPointerEnabled = true;
+      T.canvasTouchEnabled = touchScreen && typeof window.PointerEvent === "function";
+      relayout();
+      return true;
+    };
+    T.disableCanvasPointer = () => {
+      T.canvasPointerEnabled = T.canvasTouchEnabled = false;
+      pointerQueue.length = 0;
+      relayout();
+    };
+    T.takeCanvasPointer = () => pointerQueue.shift()?.join(',') || '';
     const DOWN_DELAY = 70, MIN_HOLD = 60;
     let active = null, last = null, pressed = false, downTimer = null, downPlanned = 0;
     // Cursor mode (Settings > Touch pointer): the screen is a trackpad. Dragging anywhere moves the glove cursor drawn over the game (the
@@ -1915,9 +2009,43 @@ const TEXTURE_PICK_VERSION = 2;
       setTimeout(() => fire('mousedown', at), DOWN_DELAY);
       setTimeout(() => fire('mouseup', at), DOWN_DELAY + MIN_HOLD);
     }
-    const isGame = (t) => t && t.classList && t.classList.contains('emscripten');
+    const isGame = (t) => t && t.id === 'canvas';
+    function queuePointer(type, e, button = 1) {
+      const canvas = document.getElementById('canvas');
+      const rect = canvas && canvas.getBoundingClientRect();
+      if (!rect || !rect.width || !rect.height) return;
+      const fraction = (value) => Math.max(0, Math.min(0.999999, value));
+      if (type === 'mousemove' && pointerQueue[pointerQueue.length - 1]?.[0] === type) pointerQueue.pop();
+      pointerQueue.push([type, fraction((e.clientX - rect.left) / rect.width),
+        fraction((e.clientY - rect.top) / rect.height), button]);
+    }
+    const mouseButtons = new Set();
+    let lastMouse;
+    for (const type of ['mousemove', 'mousedown', 'mouseup']) {
+      window.addEventListener(type, (e) => {
+        if (!T.canvasPointerEnabled || document.pointerLockElement || !e.isTrusted) return;
+        if ((!isGame(e.target) && !mouseButtons.size) || (pixelRatio === 1 && !mouseButtons.size)) return;
+        const button = e.button + 1;
+        if (type !== 'mousemove' && (button < 1 || button > 3)) return;
+        if (type === 'mousedown') mouseButtons.add(button);
+        if (type === 'mouseup') {
+          if (!mouseButtons.delete(button)) return;
+        }
+        lastMouse = e;
+        queuePointer(type, e, button);
+        e.stopImmediatePropagation();
+      }, true);
+    }
+    window.addEventListener('blur', () => {
+      for (const button of mouseButtons) queuePointer('mouseup', lastMouse, button);
+      mouseButtons.clear();
+    });
     function fire(type, e, buttons) {
       const cv = document.querySelector('canvas.emscripten'); if (!cv) return;
+      if (T.canvasTouchEnabled) {
+        queuePointer(type, e);
+        return;
+      }
       const mouse = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY,
         screenX: e.screenX, screenY: e.screenY, button: 0, buttons: type === 'mouseup' ? 0 : 1 });
       // Pygbag scales mouse input from pageX/pageY against the canvas rectangle. Preserve the
@@ -1931,7 +2059,7 @@ const TEXTURE_PICK_VERSION = 2;
     }
     function press() { if (downTimer) { clearTimeout(downTimer); downTimer = null; } if (!pressed) { pressed = true; fire('mousedown', last); } }
     document.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' || !isGame(e.target) || active !== null) return;
+      if ((nativeTouch && !T.canvasTouchEnabled) || e.pointerType === 'mouse' || !isGame(e.target) || active !== null || downTimer || pressed) return;
       active = e.pointerId; last = e; e.preventDefault();
       if (cursorOn()) {
         const ses = session = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false, dragging: false, timer: null };
@@ -1975,12 +2103,29 @@ const TEXTURE_PICK_VERSION = 2;
         return;
       }
       active = null; last = e;
+      if (e.type === 'pointercancel') {
+        clearTimeout(downTimer);
+        downTimer = null;
+        if (pressed) { pressed = false; fire('mouseup', e); }
+        return;
+      }
       const wait = Math.max(0, downPlanned + MIN_HOLD - Date.now());
       setTimeout(() => { press(); pressed = false; fire('mouseup', e); }, wait);
     };
     document.addEventListener('pointerup', up, true);
     document.addEventListener('pointercancel', up, true);
-    document.addEventListener('touchstart', (e) => { if (isGame(e.target)) e.preventDefault(); }, { capture: true, passive: false });   // no second, browser-made set of mouse events
+    // Consume native canvas touch events before SDL can emit a second click.
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+      window.addEventListener(type, (e) => {
+        if (!isGame(e.target)) return;
+        if (T.canvasTouchEnabled) {
+          // Keep iOS's real-gesture keyboard request in tap mode.
+          if (type === 'touchend' && !cursorOn()) kbOnce(e);
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        } else if (!nativeTouch && type === 'touchstart') e.preventDefault();
+      }, { capture: true, passive: false });
+    }
   })();
   // The page's own start-up code resizes the drawing surface when the window changes, without telling the game, so the game can end up
   // drawing into a smaller area than the surface (a grey strip at the edge). If the game agrees with the size we asked for but the surface

@@ -199,14 +199,6 @@ try:
                 print("web: extra setting:", _line)
 except BaseException:
     print("web: could not read extra settings", traceback.format_exc())
-# the page's Display settings: smooth edges off asks for a context without multisampling (takes effect when the game starts)
-try:
-    if str(TTA.aa) == "0":
-        for _line in ("framebuffer-multisample 0", "multisamples 0"):
-            loadPrcFileData("", _line)
-        print("web: smooth edges off")
-except BaseException:
-    pass
 from panda3d.core import WindowProperties
 try:
     if int(TTA.winW) > 0:
@@ -598,6 +590,24 @@ def boost_decals(root):
 
 from direct.showbase import Loader as _Loader
 _orig_loadModel = _Loader.Loader.loadModel
+_remastered = False
+
+
+def sharpen_world_textures(model):
+    """Use consistent oblique-angle filtering for Remastered world maps."""
+    if not _remastered:
+        return
+    for texture in model.findAllTextures():
+        if not texture.usesMipmaps() or texture.getAnisotropicDegree() >= 4:
+            continue
+        path = texture.getFilename().getFullpath().lower()
+        name = path.rsplit("/", 1)[-1]
+        # Keep standalone alpha masks, eye art, shadows and interface maps
+        # on their authored samplers.
+        if ("/maps/" not in path or name.endswith((".rgb", ".rgba"))
+                or any(part in name for part in ("shadow", "eyes", "pupil", "lash", "gui", "interface"))):
+            continue
+        texture.setAnisotropicDegree(4)
 
 
 def _loadModel(self, *a, **k):
@@ -612,12 +622,16 @@ def _loadModel(self, *a, **k):
             fix_transparency(r, not is_char)
             apply_uber(r)
             boost_decals(r)
+            if "/gui/" not in path:
+                sharpen_world_textures(r)
         elif isinstance(r, (list, tuple)):
             for x in r:
                 if isinstance(x, _NP):
                     fix_transparency(x, not is_char)
                     apply_uber(x)
                     boost_decals(x)
+                    if "/gui/" not in path:
+                        sharpen_world_textures(x)
     except BaseException:
         print("web: transparency fix failed", traceback.format_exc())
     return r
@@ -637,6 +651,7 @@ def _actor_loadModel(self, *a, **k):
         fix_transparency(self, False)
         apply_uber(self)
         boost_decals(self)
+        sharpen_world_textures(self)
     except BaseException:
         print("web: actor transparency fix failed", traceback.format_exc())
     return r
@@ -1093,16 +1108,29 @@ async def main():
         except BaseException:
             print("web: smooth walking not installed", traceback.format_exc())
         import otpy.dnaparser
+        global _remastered
+        _remastered = str(getattr(TTA, "textureMode", "original")) == "remastered"
 
         def _dna_model_hook(np):
             is_char = False
             fix_transparency(np, not is_char)
             apply_uber(np)
             boost_decals(np)
+            sharpen_world_textures(np)
         otpy.dnaparser.MODEL_HOOK = _dna_model_hook
         TTA_mark("otpy installed")
         from panda3d.core import loadPrcFile
+        # TTA: make relative etc/*.dc resolve to the freshly-downloaded code pack.
+        import os as _tta_os
+        _tta_os.chdir('/data/data/game_ot/assets')
+        print('web: CWD for DC =', _tta_os.getcwd())
         loadPrcFile("etc/Configrc.prc")
+        # Set the requested framebuffer before Panda creates its window.
+        edges = str(TTA.aa) == "1"
+        loadPrcFileData("", "framebuffer-multisample %d" % int(edges))
+        loadPrcFileData("", "multisamples %d" % (4 if edges else 0))
+        loadPrcFileData("", "framebuffer-optional 1")
+        print("web: smooth edges", "on" if edges else "off")
         for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f", "connect-method native",
                      "sync-video 0", "notify-level warning", "uniquify-transforms 0", "transform-cache 0", "dna-path resources", "default-model-extension .bam",
                      "interpolate-frames 1",       # blend between an animation's frames (the toon animations are authored at 24 fps and look choppy without it)
@@ -1201,7 +1229,7 @@ async def main():
             return "place=?"
 
     _sf = {"n": 0}                                    # how many steps have raised
-    _pf = {"last": None, "dts": [], "steps": []}      # frame timing: how long frames take, and how much of that is the game's own step
+    _pf = {"last": None, "dts": [], "steps": [], "work": []}      # frame timing: how long frames take, and how much of that is the game's own step
     _perf_label = _perf_device_label()
     print("web: perf device", _perf_label)
     while True:
@@ -1257,13 +1285,14 @@ async def main():
                     print("web: perf probes failed", traceback.format_exc())
             if frames % 600 == 0:
                 print("web: frames", frames)
+            _pf["work"].append((_time.perf_counter() - _t0) * 1000.0)
             if len(_pf["dts"]) >= 300:
                 d, st = sorted(_pf["dts"]), sorted(_pf["steps"])
                 n = len(d)
-                print("web: perf device=%s fps=%.1f frame avg=%.1fms p95=%.1fms max=%.0fms slow(>50ms)=%d | step avg=%.1fms p95=%.1fms max=%.0fms" % (
-                    _perf_label, 1000.0 * n / sum(d), sum(d) / n, d[int(n * 0.95)], d[-1], sum(1 for x in d if x > 50), sum(st) / len(st), st[int(len(st) * 0.95)], st[-1]))
+                print("web: perf device=%s fps=%.1f frame avg=%.1fms p95=%.1fms max=%.0fms slow(>50ms)=%d | step avg=%.1fms p95=%.1fms max=%.0fms | full game work avg=%.1fms" % (
+                    _perf_label, 1000.0 * n / sum(d), sum(d) / n, d[int(n * 0.95)], d[-1], sum(1 for x in d if x > 50), sum(st) / len(st), st[int(len(st) * 0.95)], st[-1], sum(_pf["work"]) / len(_pf["work"])))
                 print("web: perf where " + _where(b))
-                _pf["dts"], _pf["steps"] = [], []
+                _pf["dts"], _pf["steps"], _pf["work"] = [], [], []
                 if _PERF["slow"] or _PERF["gc"]:
                     print("web: hitches in that window: loads", _PERF["slow"][-8:], "| gc", _PERF["gc"][-6:])
                     _PERF["slow"], _PERF["gc"] = [], []
