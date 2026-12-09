@@ -20,7 +20,9 @@
         {"id": "cog_level_font_size", "label": "Cog Level Font Size", "hint": "Changes the level text above Cogs.", "platforms": ["web"],
          "choices": [["100", "100%"], ["125", "125%"], ["150", "150%"], ["175", "175%"], ["200", "200%"]], "default": "100"},
         {"id": "toon_talk_text_size", "label": "Toon Talk Text Size", "hint": "Preferred maximum text size for Toon speech, chat notifications, and whispers. 100% uses stock chat appearance.", "platforms": ["web"],
-         "choices": [["75", "75%"], ["100", "100%"], ["125", "125%"], ["150", "150%"], ["175", "175%"], ["200", "200%"]], "default": "100"}
+         "choices": [["75", "75%"], ["100", "100%"], ["125", "125%"], ["150", "150%"], ["175", "175%"], ["200", "200%"]], "default": "100"},
+        {"id": "textures", "label": "Textures", "hint": "Original uses authentic textures; Remastered uses upscaled textures", "platforms": ["web"],
+         "choices": [["original", "Original"], ["remastered", "Remastered"]], "default": "original", "restart_note": "Texture changes take effect after restarting the game."}
       ]
     },
     {
@@ -36,7 +38,7 @@
       "id": "controls",
       "title": "Controls",
       "rows": [
-        {"id": "touch_ui", "label": "On-screen controls", "hint": "Auto hides them while you play with a keyboard or controller",
+        {"id": "touch_ui", "label": "On-screen controls", "hint": "Auto shows them for touch and hides them while using a keyboard, mouse, or controller",
          "platforms": ["web", "android", "ios"], "choices": [["auto", "Auto"], ["show", "Show"], ["hide", "Hide"]], "default": "auto"},
         {"id": "pointer_mode", "label": "Touch pointer", "hint": "Tap: a touch clicks where it lands. Cursor: drag anywhere to move a cursor, tap to click it",
          "platforms": ["web"], "choices": [["tap", "Tap"], ["cursor", "Cursor"]], "default": "tap"},
