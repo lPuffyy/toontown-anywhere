@@ -164,8 +164,16 @@ try:
     _ios = "iPhone" in _ua or "iPad" in _ua or ("Macintosh" in _ua and int(platform.window.navigator.maxTouchPoints or 0) > 1)
 except BaseException:
     _ios = True
-loadPrcFileData("", "dna-ram-cache-hood-models %s" % ("#f" if _ios else "#t"))
-print("web: keep area models in memory:", not _ios)
+# ?hoods=0 on the address turns the neighbourhood cache off for a test (to see what it costs in memory).
+try:
+    _hq = str(platform.window.location.search)
+except BaseException:
+    _hq = ""
+_keep_hoods = (not _ios) and "hoods=0" not in _hq
+loadPrcFileData("", "dna-ram-cache-hood-models %s" % ("#t" if _keep_hoods else "#f"))
+# Keep texture pictures out of system memory once they are on the graphics card (the engine's own default; stated here so it stays so).
+loadPrcFileData("", "keep-texture-ram #f")
+print("web: keep area models in memory:", _keep_hoods)
 # ?dmul=N : the building code (hosted DNA files) multiplies the depth offsets of windows, flat doors, cornices and door holes by N
 try:
     from urllib.parse import parse_qs as _pq0
@@ -494,6 +502,11 @@ def boost_decals(root):
 
 
 
+from panda3d.core import Texture as _Tex
+try:
+    _FMT16 = "fmt16=1" in str(platform.window.location.search)
+except BaseException:
+    _FMT16 = False
 from direct.showbase import Loader as _Loader
 _orig_loadModel = _Loader.Loader.loadModel
 
@@ -512,6 +525,26 @@ def sharpen_world_textures(model):
         texture.setAnisotropicDegree(4)
 
 
+def trim_texture_memory(model, is_ui):
+    """Cut what big textures cost in memory.
+
+    Interface art (the map, the sticker book, panels) is drawn flat at a fixed size, so its sheets of 512 px and up skip mipmaps
+    (a third less memory each, no visible change). ?fmt16=1 (experiment) also stores big world maps without a see-through mask in
+    16 bits (half the memory, but it can band on smooth gradients like skies)."""
+    try:
+        for texture in model.findAllTextures():
+            if max(texture.getXSize(), texture.getYSize()) < 512:
+                continue
+            if is_ui and texture.usesMipmaps():
+                texture.setMinfilter(_Tex.FTLinear)
+                texture.setMagfilter(_Tex.FTLinear)
+                texture.setAnisotropicDegree(1)
+            elif _FMT16 and max(texture.getXSize(), texture.getYSize()) >= 1024 and texture.getFormat() == _Tex.FRgb:
+                texture.setFormat(_Tex.FRgb5)
+    except BaseException:
+        pass
+
+
 def _loadModel(self, *a, **k):
     r = _orig_loadModel(self, *a, **k)
     try:
@@ -526,6 +559,7 @@ def _loadModel(self, *a, **k):
             boost_decals(r)
             if "/gui/" not in path:
                 sharpen_world_textures(r)
+            trim_texture_memory(r, "/gui/" in path)
         elif isinstance(r, (list, tuple)):
             for x in r:
                 if isinstance(x, _NP):
@@ -534,6 +568,7 @@ def _loadModel(self, *a, **k):
                     boost_decals(x)
                     if "/gui/" not in path:
                         sharpen_world_textures(x)
+                    trim_texture_memory(x, "/gui/" in path)
     except BaseException:
         print("web: transparency fix failed", traceback.format_exc())
     return r
@@ -1058,6 +1093,7 @@ async def main():
         except BaseException:
             return "place=?"
 
+    _tsweep = {"at": _time.perf_counter()}            # last sweep of unused textures
     _sf = {"n": 0}                                    # how many steps have raised
     _pf = {"last": None, "dts": [], "steps": []}      # frame timing: how long frames take, and how much of that is the game's own step
     while True:
@@ -1067,6 +1103,16 @@ async def main():
                 _t0 = _time.perf_counter()
                 b.taskMgr.step()
                 _t1 = _time.perf_counter()
+                if _t1 - _tsweep["at"] > 20.0:
+                    # every 20 seconds let go of textures nothing is using any more (a neighbourhood that was left), so they leave graphics memory
+                    _tsweep["at"] = _t1
+                    try:
+                        from panda3d.core import TexturePool as _TP
+                        _n = _TP.garbageCollect()
+                        if _n:
+                            print("web: released %d unused textures" % _n)
+                    except BaseException:
+                        pass
                 if _pf["last"] is not None:
                     _pf["dts"].append((_t0 - _pf["last"]) * 1000.0)
                 _pf["last"] = _t0
