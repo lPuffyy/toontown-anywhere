@@ -3,19 +3,19 @@
 #   bash android/webwrap/assemble.sh <repo root>
 # Env: PAGE_URL (default https://toontown.puffsco.com/play/?install=0), APP_VERSION (default 0.1), APP_BUILD (default 1),
 #      KEYSTORE / KEYSTORE_PASS (the signing key; without one a throwaway key is made, fine for a trial, but an APK signed that way cannot update
-#      one signed with the real key), ANDROID_HOME (set on the GitHub runners).
+#      one signed with the real key), ANDROID_HOME (set on the GitHub runners), GRADLE (the gradle command, default "gradle"),
+#      FCM_APP_ID / FCM_API_KEY / FCM_PROJECT_ID / FCM_SENDER_ID (the Firebase app's keys; without them the app is built with notifications off).
 set -eu
 W="$1"
 SRC="$W/android/webwrap"
 OUT="$W/out"
-rm -rf "$OUT"; mkdir -p "$OUT/res/values" "$OUT/gen" "$OUT/obj" "$OUT/dex"
+rm -rf "$OUT"; mkdir -p "$OUT/res/values"
 PAGE="${PAGE_URL:-https://toontown.puffsco.com/play/?install=0}"
 VER="${APP_VERSION:-0.1}"
 CODE="${APP_BUILD:-1}"
 : "${ANDROID_HOME:?ANDROID_HOME is not set}"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-AJ=$(ls -d "$ANDROID_HOME"/platforms/android-* | sort -V | tail -1)/android.jar
-echo "build-tools $BT, $AJ"
+echo "build-tools $BT"
 
 cat > "$OUT/res/values/strings.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -39,13 +39,11 @@ for d, px in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxh
     im.resize((px, px), Image.LANCZOS).save(os.path.join(p, "ic_launcher.png"))
 PY
 
-"$BT/aapt2" compile --dir "$OUT/res" -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/base.apk" -I "$AJ" --manifest "$SRC/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 34 \
-  --version-code "$CODE" --version-name "$VER" --java "$OUT/gen" "$OUT/res.zip"
-javac --release 11 -classpath "$AJ" -d "$OUT/obj" $(find "$SRC/src" "$OUT/gen" -name '*.java')
-"$BT/d8" --release --min-api 24 --lib "$AJ" --output "$OUT/dex" $(find "$OUT/obj" -name '*.class')
-cp "$OUT/base.apk" "$OUT/unaligned.apk"
-(cd "$OUT/dex" && zip -q ../unaligned.apk classes.dex)
+# the app itself is a small Gradle project (android/), because Firebase Cloud Messaging ships as libraries; Gradle takes our drawn
+# resources from out/res and gives back an unsigned APK, which is then aligned and signed below as before
+rm -rf "$SRC/build" "$W/android/.gradle"
+"${GRADLE:-gradle}" -p "$W/android" --no-daemon -q :app:assembleRelease   -PappVersion="$VER" -PappBuild="$CODE" -PgeneratedRes="$OUT/res"   -PfcmAppId="${FCM_APP_ID:-}" -PfcmApiKey="${FCM_API_KEY:-}" -PfcmProjectId="${FCM_PROJECT_ID:-}" -PfcmSenderId="${FCM_SENDER_ID:-}"
+cp "$SRC/build/outputs/apk/release/app-release-unsigned.apk" "$OUT/unaligned.apk"
 "$BT/zipalign" -f -p 4 "$OUT/unaligned.apk" "$OUT/aligned.apk"
 
 KS="${KEYSTORE:-}"

@@ -1275,6 +1275,10 @@
   const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  // The Android app is a WebView, which has no Web Push: it hands us TTAAndroid, and the app itself talks to Firebase Cloud Messaging.
+  const AND = (typeof window.TTAAndroid === 'object' && window.TTAAndroid) || null;
+  const AND_OK = !!(AND && AND.available());
+  const andOn = () => { try { return !!JSON.parse(AND.status()).on; } catch (e) { return false; } };
   // [key, name, what a notification of that kind looks like]; the keys match the mod panel's Events tab
   const PUSH_TOPICS = [
     ['invasions', 'Cog invasions', 'A Cog invasion is taking over Toontown. Join the fight!'],
@@ -1292,6 +1296,11 @@
     return r.ok;
   }
   async function pushOn() {      // '' when it worked, otherwise what to tell the player
+    if (AND) return new Promise((done) => {        // the app asks for the phone's permission, then reports back through ttaPushResult
+      const t = setTimeout(() => { window.ttaPushResult = null; done('That took too long. Try again.'); }, 30000);
+      window.ttaPushResult = (ok, msg) => { clearTimeout(t); window.ttaPushResult = null; done(ok ? '' : (msg || 'Could not turn notifications on. Try again later.')); };
+      AND.on(JSON.stringify(topicsGet()));
+    });
     const reg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
     if ((await Notification.requestPermission()) !== 'granted') return 'Notifications are blocked. Allow them for this app in the phone\u2019s Settings, then try again.';
     const k = await fetch('/push/key'); if (!k.ok) return 'Notifications are not available right now.';
@@ -1300,6 +1309,7 @@
     return '';
   }
   async function pushOff() {
+    if (AND) { AND.off(); return; }
     const sub = await pushSub(); if (!sub) return;
     try { await fetch('/push/unsubscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) }); } catch (e) {}
     await sub.unsubscribe();
@@ -1315,10 +1325,10 @@
   };
   // the settings gear: one switch for notifications, and under it one for each kind
   function pushRow(card) {
-    if (!PUSH_OK || (IOS && !STANDALONE)) {
+    if (!(AND ? AND_OK : PUSH_OK) || (IOS && !STANDALONE)) {
       const r = el('div', 'row', card), l = el('div', 'lbl', r); l.textContent = 'Event notifications';
       const sm = el('small', null, l);
-      sm.textContent = IOS && !STANDALONE ? 'To get them, add the game to your Home Screen (Share, then Add to Home Screen) and open it from there' : 'This browser cannot show notifications';
+      sm.textContent = AND ? 'Notifications are not switched on in this version of the app yet' : IOS && !STANDALONE ? 'To get them, add the game to your Home Screen (Share, then Add to Home Screen) and open it from there' : 'This browser cannot show notifications';
       return;
     }
     const box = el('div', null, card), note = el('div', 'note', card); note.style.visibility = 'hidden';
@@ -1333,12 +1343,13 @@
       PUSH_TOPICS.forEach(([key, name, eg]) => {
         pushSeg(box, name, eg, [['0', 'Off'], ['1', 'On']], topicsGet().includes(key) ? '1' : '0', async (v) => {
           const now = topicsGet().filter((k) => k !== key); if (v === '1') now.push(key); topicsSet(now);
-          try { const sub = await pushSub(); if (sub) await pushTell(sub); } catch (e) {}
+          try { if (AND) AND.topics(JSON.stringify(topicsGet())); else { const sub = await pushSub(); if (sub) await pushTell(sub); } } catch (e) {}
         });
       });
     };
     draw(false);
-    pushSub().then((sub) => { if (sub && Notification.permission === 'granted') draw(true); }).catch(() => {});
+    if (AND) { if (andOn()) draw(true); }
+    else pushSub().then((sub) => { if (sub && Notification.permission === 'granted') draw(true); }).catch(() => {});
   }
   // when the game opens: ask once, with examples of what would be sent
   function showPushAsk() {
@@ -1361,9 +1372,9 @@
     const no = el('button', 'act done', card); no.textContent = 'Not now'; no.addEventListener('click', close);
     const fine = el('div', 'tip', card); fine.style.paddingTop = '8px'; fine.textContent = 'Pick which kinds you want, or turn them off, any time under the \u2699 settings.';
   }
-  if (PUSH_OK && !(IOS && !STANDALONE) && lsGet('tta_push_ask', '') !== '1') {
+  if ((AND ? AND_OK : PUSH_OK) && !(IOS && !STANDALONE) && lsGet('tta_push_ask', '') !== '1') {
     setTimeout(async () => {
-      try { if (Notification.permission !== 'default' || setWrap.style.display !== 'none' || (await pushSub())) return; } catch (e) { return; }
+      try { if (AND ? (andOn() || setWrap.style.display !== 'none') : (Notification.permission !== 'default' || setWrap.style.display !== 'none' || (await pushSub()))) return; } catch (e) { return; }
       showPushAsk();
     }, 2500);
   }

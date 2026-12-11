@@ -1,0 +1,46 @@
+// The Android app: a WebView around the website's WASM build, plus event notifications through Firebase Cloud Messaging.
+// assemble.sh drives this: it draws the icon and strings into out/res, runs `gradle assembleRelease`, then aligns and signs the APK.
+// The Firebase keys come in as Gradle properties (-PfcmAppId=...); a build without them still works, with notifications switched off.
+plugins {
+    id 'com.android.application'
+}
+
+def prop = { String name, String dflt -> (project.findProperty(name) ?: dflt).toString() }
+
+android {
+    namespace 'com.puffsco.toontownanywhere'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'com.puffsco.toontownanywhere'
+        minSdk 24
+        targetSdk 34
+        versionCode prop('appBuild', '1').toInteger()
+        versionName prop('appVersion', '0.1')
+        buildConfigField 'String', 'FCM_APP_ID', "\"${prop('fcmAppId', '')}\""
+        buildConfigField 'String', 'FCM_API_KEY', "\"${prop('fcmApiKey', '')}\""
+        buildConfigField 'String', 'FCM_PROJECT_ID', "\"${prop('fcmProjectId', '')}\""
+        buildConfigField 'String', 'FCM_SENDER_ID', "\"${prop('fcmSenderId', '')}\""
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res', prop('generatedRes', "${rootDir}/../out/res")]
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:24.0.1'
+}

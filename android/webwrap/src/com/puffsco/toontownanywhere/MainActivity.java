@@ -10,6 +10,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.view.View;
 import android.view.WindowManager;
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.JsPromptResult;
 import android.webkit.JsResult;
 import android.webkit.RenderProcessGoneDetail;
@@ -92,9 +95,62 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new PushBridge(), "TTAAndroid");      // the page's notification switch (see tta-ui.js)
         setContentView(web);
         immersive();
         load();
+    }
+
+
+    // ---- event notifications: the page's switch calls these (a WebView has no Web Push; see TTAPush)
+    private String pendingTopics;
+
+    private void tell(final boolean ok, final String msg) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                if (web != null) web.evaluateJavascript("window.ttaPushResult&&window.ttaPushResult(" + ok + "," + org.json.JSONObject.quote(msg) + ")", null);
+            }
+        });
+    }
+
+    private void startEnable(String topics) {
+        TTAPush.enable(this, topics, new TTAPush.Done() { public void done(boolean ok, String msg) { tell(ok, msg); } });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code != 77) { super.onRequestPermissionsResult(code, perms, results); return; }
+        String t = pendingTopics; pendingTopics = null;
+        if (t != null && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startEnable(t);
+        else tell(false, "Notifications are blocked. Allow them for this app in the phone's Settings, then try again.");
+    }
+
+    private class PushBridge {
+        @JavascriptInterface public boolean available() { return TTAPush.configured(); }
+
+        @JavascriptInterface public String status() {
+            try {
+                return new org.json.JSONObject().put("on", TTAPush.isOn(MainActivity.this) && TTAPush.notificationsAllowed(MainActivity.this))
+                    .put("topics", new org.json.JSONArray(TTAPush.topics(MainActivity.this))).toString();
+            } catch (Exception e) { return "{\"on\":false}"; }
+        }
+
+        @JavascriptInterface public void on(final String topics) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        pendingTopics = topics;
+                        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 77);
+                    } else if (!TTAPush.notificationsAllowed(MainActivity.this)) {
+                        tell(false, "Notifications are blocked. Allow them for this app in the phone's Settings, then try again.");
+                    } else startEnable(topics);
+                }
+            });
+        }
+
+        @JavascriptInterface public void topics(String topics) { TTAPush.setTopics(MainActivity.this, topics); }
+
+        @JavascriptInterface public void off() { TTAPush.disable(MainActivity.this); }
     }
 
     private void load() {
