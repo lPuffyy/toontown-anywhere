@@ -91,9 +91,16 @@ jobs:
           grep -n "PyInit_\|load_submodule(" static.c | head -30
           emcc -O2 -fPIC -I$PYINC -c static.c -o static.o
           LIBS=$(ls libpy.panda3d.*.a | grep -E "\.(core|direct|egg|bullet|physics|fx)\." | tr '\n' ' ')
-          emcc -O2 -sSIDE_MODULE=1 -sUSE_ZLIB=1 -sUSE_FREETYPE=1 -sUSE_HARFBUZZ=1 -sUSE_LIBPNG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_BULLET=1 \
-            -o static.cpython-312-wasm32-emscripten.so static.o -Wl,--start-group $LIBS libp3direct.a libpandaegg.a libpandabullet.a libpandaphysics.a libpandafx.a \
-            libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a -Wl,--end-group -lopenal
+          # the third-party libraries must be INSIDE this module (pygbag's main program does not export them): build their position-independent versions
+          export EM_CACHE=${EM_CACHE:-$EMSDK/upstream/emscripten/cache}
+          embuilder build zlib libpng freetype harfbuzz ogg vorbis bullet --pic
+          PICDIR=$(dirname $(find $EM_CACHE/sysroot/lib -path '*pic*' -name 'libfreetype*.a' | head -1))
+          echo "pic libs in $PICDIR"; ls $PICDIR
+          PORTS=""
+          for l in bullet harfbuzz freetype png vorbis ogg z; do f=$(ls $PICDIR/lib$l*.a 2>/dev/null | head -1); [ -n "$f" ] && PORTS="$PORTS $f"; done
+          echo "ports:$PORTS"
+          emcc -O2 -g0 -sSIDE_MODULE=1 -Wl,-Bsymbolic             -o static.cpython-312-wasm32-emscripten.so static.o -Wl,--start-group $LIBS libp3direct.a libpandaegg.a libpandabullet.a libpandaphysics.a libpandafx.a             libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a $PORTS -Wl,--end-group -lopenal
+          wasm-strip static.cpython-312-wasm32-emscripten.so || true
           ls -la static.cpython-312-wasm32-emscripten.so
       - name: Put it in a wheel and compare with the published one
         run: |
@@ -114,9 +121,6 @@ jobs:
           PY
           unzip -p cdn.whl panda3d/static.cpython-312-wasm32-emscripten.so > old.so
           ls -la old.so new.so *.whl
-          for f in old new; do wasm-objdump -x -j Import $f.so | grep -E "func|global" | sed -E 's/^ *- (func|global)\[[0-9]+\] [^<]*<(.*)>.*/\1 \2/' | sort -u > $f.imports || true; wc -l $f.imports; done
-          echo "== imports the new module needs that the published one does not:"; comm -13 old.imports new.imports | head -80
-          echo "== the same count:"; comm -13 old.imports new.imports | wc -l
           python3 - <<'PY'
           import re
           for f in ("old.so", "new.so"):
@@ -129,5 +133,4 @@ jobs:
           path: |
             out/*.whl
             out/new.so
-            out/*.imports
           retention-days: 14
