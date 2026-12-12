@@ -100,7 +100,7 @@ jobs:
           for l in bullet harfbuzz freetype png vorbis ogg z; do f=$(ls $PICDIR/lib$l*.a 2>/dev/null | head -1); [ -n "$f" ] && PORTS="$PORTS $f"; done
           echo "ports:$PORTS"
           emcc -O2 -g0 -sSIDE_MODULE=1 -Wl,-Bsymbolic             -o static.cpython-312-wasm32-emscripten.so static.o -Wl,--start-group $LIBS libp3direct.a libpandaegg.a libpandabullet.a libpandaphysics.a libpandafx.a             libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a $PORTS -Wl,--end-group -lopenal
-          wasm-strip static.cpython-312-wasm32-emscripten.so || true
+          python3 ../../../ours/tools/panda-astc/strip_debug.py static.cpython-312-wasm32-emscripten.so static.stripped && mv static.stripped static.cpython-312-wasm32-emscripten.so
           ls -la static.cpython-312-wasm32-emscripten.so
       - name: Put it in a wheel and compare with the published one
         run: |
