@@ -39,6 +39,9 @@ jobs:
           git apply --check ../ours/tools/panda-astc/panda-astc.patch
           git apply ../ours/tools/panda-astc/panda-astc.patch
           git diff --stat
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'       # makepanda insists the host Python is the same version as the one it builds for
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
@@ -57,11 +60,12 @@ jobs:
           export EM_CONFIG=$EMSDK/.emscripten
           export PATH=$EMSDK/upstream/emscripten:$(echo $EMSDK/node/*/bin):$PATH
           emcc --version | head -1
-          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include/python3.12
-          PYLIB=/opt/python-wasm-sdk/devices/emsdk/usr/lib
+          # makepanda cross-compiles against thirdparty/lib/python/{include/python3.12,lib/libpython3.12.a}: point it at the SDK's CPython
+          mkdir -p thirdparty/lib
+          ln -sfn /opt/python-wasm-sdk/devices/emsdk/usr thirdparty/lib/python
+          ls thirdparty/lib/python/lib/libpython3.12.a thirdparty/lib/python/include/python3.12/Python.h
           # -fPIC so the objects can go into a side module; EMCC_CFLAGS is added to every emcc call, including the ones makepanda makes
-          EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB \
-            --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
+          MAKEPANDA_THIRDPARTY=$PWD/thirdparty EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
           ls built/lib | head -80
       - name: Link the side module
         working-directory: panda
