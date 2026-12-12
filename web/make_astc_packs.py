@@ -93,6 +93,11 @@ def main(src, dst):
                         zout.writestr(i.filename, zin.read(i.filename))
                 for (n, jpg, alpha), (kn, kd) in zip(jobs, pool.map(encode, jobs, chunksize=4)):
                     zout.writestr(kn, kd)
+                    # keep an empty stand-in under the old name: the engine checks that the .jpg exists (it resolves a model's texture
+                    # path against the model's folder) before texture-prefer-ktx swaps in the .ktx; the stand-in is never read
+                    zout.writestr(n, bytes([255, 216, 255, 217]))
+                    if alpha:
+                        zout.writestr(n[:-4] + "_a.rgb", b"x")
                     before += len(jpg) + (len(alpha) if alpha else 0)
                     after += len(kd)
             print("%-10s %4d textures  jpg+alpha %6.1f MB -> ktx %6.1f MB   zip %6.1f -> %6.1f MB" % (

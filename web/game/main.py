@@ -143,6 +143,11 @@ _r = _Reg.getGlobalPtr()
 print("web: image types:", [(_r.getType(i).getName(), list(_r.getType(i).getExtensions()) if hasattr(_r.getType(i), "getExtensions") else "") for i in range(_r.getNumTypes())])
 
 from panda3d.core import loadPrcFileData
+try:        # the engine build with ASTC textures starts its virtual file system in "/", so relative names (etc/Configrc.prc ...) were not found: point it at the game's folder
+    from panda3d.core import VirtualFileSystem as _VFS, Filename as _FN
+    _VFS.get_global_ptr().chdir(_FN.from_os_specific(os.getcwd()))
+except Exception as _e:
+    print("web: could not set the engine's folder:", _e)
 
 for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f",
              "connect-method native", "sync-video 0", "notify-level warning",

@@ -29,7 +29,7 @@ _head = """<script id="tta-astc">
 (function(){
   var gc=HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext=function(){var g=gc.apply(this,arguments);try{if(g&&g.getExtension&&/webgl/.test(arguments[0]))g.getExtension("WEBGL_compressed_texture_astc");}catch(e){}return g;};
-  try{var c=document.createElement("canvas"),g=gc.call(c,"webgl2")||gc.call(c,"webgl");window.TTA_ASTC=!!(g&&g.getExtension("WEBGL_compressed_texture_astc"));var l=g&&g.getExtension("WEBGL_lose_context");if(l)l.loseContext();}catch(e){window.TTA_ASTC=false;}
+  try{var c=document.createElement("canvas"),g=gc.call(c,"webgl2")||gc.call(c,"webgl");window.TTA_ASTC=!!(g&&g.getExtension("WEBGL_compressed_texture_astc"))||/[?&]astc=force/.test(location.search);var l=g&&g.getExtension("WEBGL_lose_context");if(l)l.loseContext();}catch(e){window.TTA_ASTC=false;}
   var W=%r;
   if(W){
     window.TTA_ASTC_WHEEL=true;
