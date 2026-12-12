@@ -7,7 +7,7 @@ on:
     inputs:
       panda_ref:
         description: "pmp-p/panda3d commit or branch to patch and build"
-        default: "46dafbd4d90cb40293247d4b875aaab4f7027b29"      # branch python-wasm-sdk, the branch pygbag's wheel comes from
+        default: "0f7ccc175adee2f5a1caec0de00b8ac776a3c234"      # branch webgl-port (the older python-wasm-sdk branch no longer compiles with this clang)
   push:
     branches: [panda-astc]
     paths:
@@ -17,7 +17,7 @@ permissions:
   contents: read
 env:
   SDK_TAG: 3.1.61.15bi
-  PANDA_REF: ${{ inputs.panda_ref || '46dafbd4d90cb40293247d4b875aaab4f7027b29' }}
+  PANDA_REF: ${{ inputs.panda_ref || '0f7ccc175adee2f5a1caec0de00b8ac776a3c234' }}
   CDN_WHEEL: https://pygame-web.github.io/archives/repo/cp312/panda3d-1.11.0-cp312-cp312-wasm32_bi_emscripten.whl
 jobs:
   wheel:
@@ -33,6 +33,8 @@ jobs:
           repository: pmp-p/panda3d
           ref: ${{ env.PANDA_REF }}
           path: panda
+      - name: Get pygbag's module-registration file
+        run: curl -sL -o panda/panda3d.static.c https://raw.githubusercontent.com/pmp-p/panda3d/python-wasm-sdk/panda3d.static.c
       - name: Apply the ASTC patch
         run: |
           cd panda
@@ -60,12 +62,11 @@ jobs:
           export EM_CONFIG=$EMSDK/.emscripten
           export PATH=$EMSDK/upstream/emscripten:$(echo $EMSDK/node/*/bin):$PATH
           emcc --version | head -1
-          # makepanda cross-compiles against thirdparty/lib/python/{include/python3.12,lib/libpython3.12.a}: point it at the SDK's CPython
-          mkdir -p thirdparty/lib
-          ln -sfn /opt/python-wasm-sdk/devices/emsdk/usr thirdparty/lib/python
-          ls thirdparty/lib/python/lib/libpython3.12.a thirdparty/lib/python/include/python3.12/Python.h
+          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include/python3.12
+          PYLIB=/opt/python-wasm-sdk/devices/emsdk/usr/lib
+          ls $PYLIB/libpython3.12.a $PYINC/Python.h
           # -fPIC so the objects can go into a side module; EMCC_CFLAGS is added to every emcc call, including the ones makepanda makes
-          MAKEPANDA_THIRDPARTY=$PWD/thirdparty EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
+          EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
           ls built/lib | head -80
       - name: Link the side module
         working-directory: panda
