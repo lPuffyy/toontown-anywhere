@@ -146,7 +146,7 @@ from panda3d.core import loadPrcFileData
 
 for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f",
              "connect-method native", "sync-video 0", "notify-level warning",
-             "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0"):       # the engine's cache clean-up checked everything every frame and grew to 10 ms a frame
+             "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0", "texture-prefer-ktx 1"):       # (texture-prefer-ktx: use the ASTC copy of a texture when the packs have one) the engine's cache clean-up checked everything every frame and grew to 10 ms a frame
     loadPrcFileData("", line)
 # The server runs in normal mode, so the game must too: dev mode makes the client ask the server for a cog factory's level spec (which a
 # normal server denies), run leak checks and call Python 2 code. "want-dev #f" alone is too late if the engine has already read the setting.
@@ -988,6 +988,7 @@ async def main():
         print("web: smooth edges", "on (4x)" if _edges else "off")
         for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f", "connect-method native",
                      "sync-video 0", "notify-level warning", "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0", "dna-path resources", "default-model-extension .bam",
+                     "texture-prefer-ktx 1",       # use the ASTC (.ktx) copy of a texture when the packs have one
                      "interpolate-frames 1",       # blend between an animation's frames (the toon animations are authored at 24 fps and look choppy without it)
                      "vertex-buffers 1", "aspect-ratio 0"):      # the game's own config turns vertex buffers OFF, which a browser (WebGL) cannot do
             loadPrcFileData("", line)

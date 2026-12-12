@@ -21,6 +21,30 @@ s = re.sub(r'<meta name="viewport" content="height=device-height, initial-scale=
 s = s.replace('<meta name="viewport" content="width=device-width, initial-scale=1.0">',
               '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">')
 open(index, "w", encoding="utf-8").write(s)
+# GPU-compressed (ASTC) textures: the page must switch the browser's ASTC support on when the engine's graphics context is made (otherwise the
+# engine believes there is none), and, when TTA_ASTC_WHEEL=<file next to the page> is set, load that engine build (the one with ASTC reading,
+# tools/panda-astc) in place of the published one.
+_wheel = os.environ.get("TTA_ASTC_WHEEL", "")
+_head = """<script id="tta-astc">
+(function(){
+  var gc=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(){var g=gc.apply(this,arguments);try{if(g&&g.getExtension&&/webgl/.test(arguments[0]))g.getExtension("WEBGL_compressed_texture_astc");}catch(e){}return g;};
+  try{var c=document.createElement("canvas"),g=gc.call(c,"webgl2")||gc.call(c,"webgl");window.TTA_ASTC=!!(g&&g.getExtension("WEBGL_compressed_texture_astc"));var l=g&&g.getExtension("WEBGL_lose_context");if(l)l.loseContext();}catch(e){window.TTA_ASTC=false;}
+  var W=%r;
+  if(W){
+    window.TTA_ASTC_WHEEL=true;
+    var T="panda3d-1.11.0-cp312-cp312-wasm32_bi_emscripten.whl";
+    var fix=function(u){try{var x=(u&&u.url)||u;if(typeof x==="string"&&x.indexOf(T)>=0)return new URL(W,location.href).href;}catch(e){}return u;};
+    var f=window.fetch;window.fetch=function(u,o){return f.call(this,fix(u),o);};
+    var xo=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=fix(u);return xo.apply(this,arguments);};
+  }
+})();
+</script>
+""" % _wheel
+if 'id="tta-astc"' not in s and "<head>" in s:
+    _at = s.index("<head>", s.index("# --></script>")) if "# --></script>" in s else s.index("<head>")      # (the page's own start-up script mentions <head> in a comment)
+    s = s[:_at + 6] + _head + s[_at + 6:]
+    open(index, "w", encoding="utf-8").write(s)
 if "tta-ui.js" not in s:
     s = s.replace('<meta name="viewport" content="width=device-width, initial-scale=1.0">',
                   '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">', 1)

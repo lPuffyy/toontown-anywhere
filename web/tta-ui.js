@@ -507,7 +507,11 @@
     setStatus('Checking game files...', '', 0);
     const base = prefs.base;
     const manifestAt = performance.now();
-    const packs = await (await fetch(base + '/packs.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    let packs = null;
+    if (window.TTA_ASTC && window.TTA_ASTC_WHEEL) {         // this browser can use ASTC textures and the page loads the engine build that reads them
+      try { const r = await fetch(base + '/packs-astc.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) { packs = await r.json(); plog('JS| textures: ASTC packs'); } } catch (e) { packs = null; }
+    }
+    if (!packs) packs = await (await fetch(base + '/packs.json?t=' + Date.now(), { cache: 'no-store' })).json();
     const total = packs.reduce((a, p) => a + p[1], 0);
     plog('JS| startup manifest ms=' + Math.round(performance.now() - manifestAt) + ' packs=' + packs.length + ' zipMB=' + Math.round(total / 1e6));
     let got = 0, done = 0;
