@@ -15,7 +15,7 @@ _dir_keys = {"forward": ("arrow_up", "w"), "reverse": ("arrow_down", "s"),
              "turnLeft": ("arrow_left", "a"), "turnRight": ("arrow_right", "d")}
 
 
-def _send_keys(names, down):
+def _send_keys(names, down, frame_time=None):
     import builtins
     m = getattr(builtins, "messenger", None)
     if m is None:
@@ -23,10 +23,7 @@ def _send_keys(names, down):
     for n in names:
         if n == "pie":
             # the local toon listens for time-delete / time-delete-up and wants the time of the press as the argument
-            import builtins
-            gc = getattr(builtins, "globalClock", None)
-            t = gc.getFrameTime() if gc is not None else 0.0
-            m.send("time-delete" if down else "time-delete-up", [t])
+            m.send("time-delete" if down else "time-delete-up", [frame_time])
             continue
         m.send(n if down else n + "-up")
 
@@ -292,17 +289,67 @@ def _slingshot_active():
     return False
 
 
-def ui_action(down):
-    """ACTION button: press the key the current game is waiting for (Control, Delete, Insert or Alt)."""
+def _cancel_pie(toon, started):
+    if toon.tossPieStart != started:
+        return
+    try:
+        toon.interruptPie()
+    finally:
+        # Stock interruptPie stops the presentation and meter but leaves the
+        # timestamp for key-up. Clear our timestamp without dispatching a throw.
+        if toon.tossPieStart == started:
+            toon.tossPieStart = None
+
+
+def ui_action(down, age=0.0, canceled=False):
+    """Release the selected action, and only the pie charge this bridge started."""
+    import builtins
+
+    held = None
     try:
         if down:
-            _action_down[0] = "arrow_down" if _slingshot_active() else (_action_key() or "control")
-            _send_keys((_action_down[0],), True)
-        else:
-            _send_keys((_action_down[0] or "control",), False)
-            _action_down[0] = None
-    except BaseException:
+            if _action_down[0] is not None or getattr(builtins, "messenger", None) is None:
+                return
+            key = "arrow_down" if _slingshot_active() else (_action_key() or "control")
+            toon, started = None, None
+            if key == "pie":
+                toon = getattr(builtins, "localAvatar", None)
+                if toon is None or toon.tossPieStart is not None:
+                    return
+                started = builtins.globalClock.getFrameTime() - age
+            held = (key, toon, started)
+            _send_keys((key,), True, started)
+            if toon is None or toon.tossPieStart == started:
+                _action_down[0] = held
+            return
+
+        held = _action_down[0]
+        _action_down[0] = None
+        if held is None:
+            return
+        key, toon, started = held
+        if toon is None:
+            _send_keys((key,), False)
+        elif toon.tossPieStart == started:
+            if (canceled or toon is not getattr(builtins, "localAvatar", None)
+                    or not _pies_ready() or not _controls_visible()
+                    or getattr(builtins, "messenger", None) is None):
+                _cancel_pie(toon, started)
+            else:
+                ended = max(started, builtins.globalClock.getFrameTime() - age)
+                _send_keys((key,), False, ended)
+    except Exception:
+        _action_down[0] = None
         print("ui_action error", traceback.format_exc(), flush=True)
+        if held is not None:
+            key, toon, started = held
+            try:
+                if toon is not None:
+                    _cancel_pie(toon, started)
+                elif down:
+                    _send_keys((key,), False)
+            except Exception:
+                print("ui_action cleanup error", traceback.format_exc(), flush=True)
 
 
 def ui_tug_active():
@@ -368,7 +415,7 @@ def _release_inputs():
     try:
         ui_move(0, 0, 0, 0)
         ui_jump(0)
-        ui_action(0)
+        ui_action(0, canceled=True)
         ui_pad(0, 0)
         ui_pad(1, 0)
     except BaseException:
@@ -464,4 +511,3 @@ def _controls_visible():
         return 0
     except BaseException:
         return 1
-

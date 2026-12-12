@@ -1021,6 +1021,22 @@
     return [left * k, (+uiArgs[1] ? actionRight : right) * k, top * k].join(',');
   };
   function pushInput() { T.inp = [st.f | gp.f, st.b | gp.b, st.l | gp.l, st.r | gp.r, st.j | gp.j, st.a | gp.a, st.pl | gp.pl, st.pr | gp.pr].join(','); }
+  let actionEvents = [];
+  function queueAction(edge, at = performance.now()) {
+    const now = performance.now();
+    if (actionEvents.length >= 32) {
+      actionEvents = [[-1, now]];   // A saturated batch must not replay a stale throw.
+      return;
+    }
+    actionEvents.push([edge, at > 0 && at <= now ? at : now]);
+  }
+  T.takeActionEvents = () => {
+    if (!actionEvents.length) return '';
+    const now = performance.now();
+    const batch = actionEvents;
+    actionEvents = [];
+    return JSON.stringify(batch.map(([edge, at]) => [edge, (now - at) / 1000]));
+  };
   // The stick is analog: the game gets its real position (-1..1, a small dead zone, then a gentle curve so small pushes walk slowly and a
   // full push runs), so walking speed and turning follow the thumb. The four on/off flags above still go too (minigames read the keys).
   const an = { touch: [0, 0], pad: [0, 0], sent: '' };
@@ -1105,7 +1121,42 @@
   }
   bindHold(sprint, () => { sprintSet(!sprintOn, true); }, () => {});
   bindHold(cam, () => { T.camN++; }, () => {});
-  bindHold(act, () => { st.a = 1; pushInput(); }, () => { st.a = 0; pushInput(); });
+  let actionPointer = null;
+  act.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (actionPointer !== null || gp.a || T.exiting || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    try { act.setPointerCapture(e.pointerId); }
+    catch (error) { plog('JS| Action capture failed: ' + error); return; }
+    actionPointer = e.pointerId;
+    act.classList.add('down');
+    st.a = 1;
+    queueAction(1, e.timeStamp);
+    pushInput();
+  });
+  function endActionPointer(edge, at) {
+    if (actionPointer === null) return;
+    const pointer = actionPointer;
+    actionPointer = null;
+    act.classList.remove('down');
+    st.a = 0;
+    queueAction(edge, at);
+    pushInput();
+    try { if (act.hasPointerCapture(pointer)) act.releasePointerCapture(pointer); }
+    catch (error) { plog('JS| Action capture release failed: ' + error); }
+  }
+  act.addEventListener('pointerup', (e) => { if (e.pointerId === actionPointer) endActionPointer(0, e.timeStamp); });
+  act.addEventListener('pointercancel', (e) => { if (e.pointerId === actionPointer) endActionPointer(-1); });
+  act.addEventListener('lostpointercapture', (e) => { if (e.pointerId === actionPointer) endActionPointer(-1); });
+  act.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  function cancelActions() {
+    endActionPointer(-1);
+    gp.a = 0;
+    pushInput();
+    // Do not deliver a queued release after leaving the current input context.
+    actionEvents = [[-1, performance.now()]];
+  }
   // TASKS presses the game's tasks key (End): the key going down shows the task list, coming up hides it, so a tap shows it and the next tap hides it
   let tasksOn = false;
   function tasksKey(type) {
@@ -1133,7 +1184,9 @@
   T.setUI = function (vis, action, tug) {
     uiArgs = [vis, action, tug];
     vis = !!+vis && !touchHidden();
-    if (hudVisible && !vis) { joyReset(); st.a = st.pl = st.pr = 0; pushInput(); }
+    if (!+uiArgs[0] || !+action) cancelActions();
+    else if (!vis) endActionPointer(-1);
+    if (hudVisible && !vis) { joyReset(); st.pl = st.pr = 0; pushInput(); }
     hudVisible = vis;
     if (!+uiArgs[0] || (!vis && !padUsed)) { tasksSet(false); gagsSet(false); }   // (a controller's Y/Select still opens the tasks/gags list with the controls hidden)
     if (!+uiArgs[0]) sprintSet(false, false);
@@ -1147,7 +1200,7 @@
   // Game controller (standard layout, e.g. Android handhelds): presses the on-screen controls. Left stick or d-pad is the stick,
   // A is JUMP, B is ACTION, X is CAM, Y is TASKS, Select is GAGS, L1/R1 are the tug-of-war buttons. Only when the game would show the controls (even if
   // the player hid them), and not while typing. Like a keyboard, using one hides the on-screen controls (On-screen controls: Auto).
-  let padPrev = [], padSeen = false, padUsed = false;
+  let padPrev = [], padSeen = false, padUsed = false, padActionDown = false;
   requestAnimationFrame(function padPoll() {
     requestAnimationFrame(padPoll);
     let p = null;
@@ -1158,10 +1211,16 @@
       if (!padUsed) { padUsed = true; plog('JS| controller in use'); applyTouchUI(); }
     }
     const btn = (i) => on && !!p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.5);
+    const actionButton = p && p.buttons[1];
+    const pressed = !!actionButton && (actionButton.pressed || actionButton.value > 0.5);
+    const actionEnabled = on && !!+uiArgs[1] && !document.hidden;
+    const action = +(actionEnabled && pressed && (gp.a || (!padActionDown && !st.a)));
+    padActionDown = pressed;
+    if (action !== gp.a) queueAction(action ? 1 : actionEnabled ? 0 : -1);
     const ax = (i) => (on && p.axes[i]) || 0;
     if (p && !padSeen) { padSeen = true; plog('JS| controller: ' + p.id + ' (' + (p.mapping || 'no mapping') + ')'); }
     const n = { f: +(btn(12) || ax(1) < -0.35), b: +(btn(13) || ax(1) > 0.35), l: +(btn(14) || ax(0) < -0.35), r: +(btn(15) || ax(0) > 0.35),
-      j: +btn(0), a: +(btn(1) && !!+uiArgs[1]), pl: +(btn(4) && !!+uiArgs[2]), pr: +(btn(5) && !!+uiArgs[2]) };
+      j: +btn(0), a: action, pl: +(btn(4) && !!+uiArgs[2]), pr: +(btn(5) && !!+uiArgs[2]) };
     let ch = false;
     for (const k in n) if (n[k] !== gp[k]) { gp[k] = n[k]; ch = true; }
     if (ch) pushInput();
@@ -1573,13 +1632,14 @@
       }
     }, 0);
   }
-  T.recoverInput = (reason) => regainGame(reason || 'reconnect');
-  addEventListener('blur', () => { releaseAll(); if (keyCapture) keyCapture = null; });
+  T.recoverInput = (reason) => { cancelActions(); regainGame(reason || 'reconnect'); };
+  addEventListener('blur', () => { cancelActions(); releaseAll(); if (keyCapture) keyCapture = null; });
+  addEventListener('pagehide', cancelActions);
   // A browser may preserve the canvas as active while the native window has lost its keyboard focus.
   // Blur and refocus it after returning so Panda's input device is reattached too.
   addEventListener('focus', () => setTimeout(() => regainGame('window focus'), 50));
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { releaseAll(); if (keyCapture) keyCapture = null; }
+    if (document.hidden) { cancelActions(); releaseAll(); if (keyCapture) keyCapture = null; }
     else setTimeout(() => regainGame('tab return'), 50);
   });
   addEventListener('pageshow', () => setTimeout(() => regainGame('page show'), 50));

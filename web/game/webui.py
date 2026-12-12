@@ -3,6 +3,7 @@ functions in webui_core.py, and tells the page what to show."""
 import builtins
 import base64
 import json
+import math
 import platform
 import struct
 import time
@@ -125,8 +126,27 @@ def _auto_reconnect():
         print(traceback.format_exc())
 
 
+def _poll_actions(take_events):
+    try:
+        batch = str(take_events())
+        if not batch:
+            return
+        events = json.loads(batch)
+        if not isinstance(events, list) or len(events) > 32:
+            raise ValueError("invalid Action batch")
+        for edge, age in events:
+            if type(edge) is not int or edge not in (-1, 0, 1) or not math.isfinite(age) or age < 0:
+                raise ValueError("invalid Action edge")
+        for edge, age in events:
+            core.ui_action(edge == 1, age=age, canceled=edge == -1)
+    except Exception:
+        core.ui_action(False, canceled=True)
+        print("webui: Action input discarded", traceback.format_exc(), flush=True)
+
+
 def poll():
     if bool(getattr(T, "exiting", False)):
+        core.ui_action(False, canceled=True)
         return
     try:
         _prepare_clean_exit()
@@ -135,6 +155,8 @@ def poll():
         print(traceback.format_exc())
     _auto_reconnect()
     try:
+        take_action_events = getattr(T, "takeActionEvents", None)
+        queued_action = callable(take_action_events)
         vals = tuple(int(x) for x in str(T.inp).split(","))
         if len(vals) == 8 and vals != _state["vals"]:
             old = _state["vals"]
@@ -142,13 +164,15 @@ def poll():
                 core.ui_move(*vals[0:4])
             if vals[4] != old[4]:
                 core.ui_jump(vals[4])
-            if vals[5] != old[5]:
+            if not queued_action and vals[5] != old[5]:
                 core.ui_action(vals[5])
             if vals[6] != old[6]:
                 core.ui_pad(0, vals[6])
             if vals[7] != old[7]:
                 core.ui_pad(1, vals[7])
             _state["vals"] = vals
+        if queued_action:
+            _poll_actions(take_action_events)
         try:
             j = str(T.joy)
             if j and j != _state.get("joy"):
