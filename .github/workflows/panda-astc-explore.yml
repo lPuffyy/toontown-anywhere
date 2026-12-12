@@ -1,0 +1,32 @@
+name: panda-astc-explore
+# One-off: looks inside pygbag's python-wasm-sdk release so the real wheel build can use its paths. Changes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [panda-astc]
+    paths: [.github/workflows/panda-astc-explore.yml]
+permissions:
+  contents: read
+jobs:
+  explore:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - name: Fetch the SDK
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq lz4
+          curl -sL -o sdk.tar.lz4 https://github.com/pygame-web/python-wasm-sdk/releases/download/3.1.61.15bi/python3.12-wasm-sdk-Ubuntu-22.04.tar.lz4
+          ls -la sdk.tar.lz4
+          lz4 -dc sdk.tar.lz4 | tar -t | head -30
+      - name: Unpack and look
+        run: |
+          sudo mkdir -p /opt && cd / && lz4 -dc $GITHUB_WORKSPACE/sdk.tar.lz4 | sudo tar -x
+          ls /opt/python-wasm-sdk 2>/dev/null | head -50
+          find /opt/python-wasm-sdk -maxdepth 3 -type d | head -60
+          echo == Python.h; find /opt/python-wasm-sdk -name Python.h | head
+          echo == libpython; find /opt/python-wasm-sdk -name 'libpython3*' | head
+          echo == emcc; find /opt/python-wasm-sdk -maxdepth 6 -name emcc | head
+          echo == version files; find /opt/python-wasm-sdk -maxdepth 3 \( -name '*.sh' -o -name '*.timestamp' -o -name 'emscripten-version.txt' \) | head -30
+          cat /opt/python-wasm-sdk/emsdk/upstream/emscripten/emscripten-version.txt 2>/dev/null
+          echo == panda anywhere; find /opt/python-wasm-sdk -iname '*panda*' | head
+          echo == pygbag static; find /opt/python-wasm-sdk -name '*.so' -path '*site-packages*' | head
