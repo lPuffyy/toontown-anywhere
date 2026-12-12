@@ -1,0 +1,91 @@
+name: panda-astc-build
+# Builds the browser (Emscripten) Panda3D with the ASTC patch from tools/panda-astc, the same way Panda's own emscripten CI job does:
+# emsdk 3.1.70 + a CPython 3.12.7 built for the browser, then makepanda --static. It proves the patch compiles and Panda still runs under node.
+# Runs on a push to the panda-astc branch that touches this file or the patch, or by hand.
+on:
+  push:
+    branches: [panda-astc]
+    paths:
+      - .github/workflows/panda-astc-build.yml
+      - tools/panda-astc/**
+  workflow_dispatch:
+env:
+  PANDA_REPO: pmp-p/panda3d
+  PANDA_REF: 0f7ccc175adee2f5a1caec0de00b8ac776a3c234      # webgl-port; the commit the patch was written against
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+          sparse-checkout: tools/panda-astc
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PANDA_REPO }}
+          ref: ${{ env.PANDA_REF }}
+          path: panda
+      - name: Apply the ASTC patch
+        run: |
+          cd panda
+          git apply --check ../ours/tools/panda-astc/panda-astc.patch
+          git apply ../ours/tools/panda-astc/panda-astc.patch
+          git diff --stat
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential ninja-build bison flex nodejs python3-pip
+      - name: Setup emsdk
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.70
+          actions-cache-folder: emsdk-cache
+      - name: Restore Python build cache
+        id: pycache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/python
+          key: cache-emscripten-python-3.12.7
+      - name: Build Python 3.12 for the browser
+        if: steps.pycache.outputs.cache-hit != 'true'
+        run: |
+          wget -q https://www.python.org/ftp/python/3.12.7/Python-3.12.7.tar.xz
+          tar -xJf Python-3.12.7.tar.xz
+          (cd Python-3.12.7 && EM_CONFIG=$EMSDK/.emscripten python3 Tools/wasm/wasm_build.py emscripten-browser)
+          (cd Python-3.12.7/builddir/emscripten-browser && make install DESTDIR=~/python)
+          cp Python-3.12.7/builddir/emscripten-browser/Modules/_hacl/libHacl_Hash_SHA2.a ~/python/usr/local/lib
+          cp Python-3.12.7/builddir/emscripten-browser/Modules/_decimal/libmpdec/libmpdec.a ~/python/usr/local/lib
+          cp Python-3.12.7/builddir/emscripten-browser/Modules/expat/libexpat.a ~/python/usr/local/lib
+          rm -rf Python-3.12.7
+      - name: Save Python build cache
+        if: steps.pycache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/python
+          key: ${{ steps.pycache.outputs.cache-primary-key }}
+      - name: Build Panda3D for Emscripten
+        working-directory: panda
+        run: |
+          python3 makepanda/makepanda.py --git-commit=${{ env.PANDA_REF }} --target emscripten --python-incdir=$HOME/python/usr/local/include --python-libdir=$HOME/python/usr/local/lib --static --everything --no-pandatool --no-deploytools --verbose --threads=4
+      - name: Check that the ASTC modes are in the build
+        working-directory: panda
+        run: |
+          ls -la built built/lib built/bin | head -60
+          for f in $(find built -name '*.a' -o -name '*.wasm' | head -50); do if strings "$f" 2>/dev/null | grep -q 'astc_6x6'; then echo "astc_6x6 found in $f"; fi; done
+      - name: Test in node.js
+        working-directory: panda
+        run: |
+          python3 -m pip install -t ~/python/usr/local/lib/python3.12/site-packages -r requirements-test.txt
+          PYTHONHOME=~/python/usr/local PYTHONPATH=built node built/bin/run_tests.js tests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panda-emscripten-built
+          path: |
+            panda/built/lib
+            panda/built/bin
+            panda/built/panda3d
+          retention-days: 14
+          if-no-files-found: warn
