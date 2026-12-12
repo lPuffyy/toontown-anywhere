@@ -66,8 +66,9 @@ jobs:
           PYLIB=/opt/python-wasm-sdk/devices/emsdk/usr/lib
           ls $PYLIB/libpython3.12.a $PYINC/python3.12/Python.h
           # -fPIC so the objects can go into a side module; EMCC_CFLAGS is added to every emcc call, including the ones makepanda makes
-          EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
-          ls built/lib | head -80
+          EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4 || echo "makepanda stopped (expected at the test executable, which needs Python's extra static libs we do not need); checking the libraries"
+          ls -la built/lib
+          test -f built/lib/libpy.panda3d.core.cpython-312-wasm32-emscripten.a && test -f built/lib/libpanda.a && test -f built/lib/libp3webgldisplay.a
       - name: Link the side module
         working-directory: panda
         run: |
