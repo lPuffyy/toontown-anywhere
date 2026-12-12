@@ -62,9 +62,9 @@ jobs:
           export EM_CONFIG=$EMSDK/.emscripten
           export PATH=$EMSDK/upstream/emscripten:$(echo $EMSDK/node/*/bin):$PATH
           emcc --version | head -1
-          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include/python3.12
+          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include          # makepanda wants the folder that CONTAINS python3.12/
           PYLIB=/opt/python-wasm-sdk/devices/emsdk/usr/lib
-          ls $PYLIB/libpython3.12.a $PYINC/Python.h
+          ls $PYLIB/libpython3.12.a $PYINC/python3.12/Python.h
           # -fPIC so the objects can go into a side module; EMCC_CFLAGS is added to every emcc call, including the ones makepanda makes
           EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB             --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
           ls built/lib | head -80
