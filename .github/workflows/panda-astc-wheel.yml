@@ -1,0 +1,127 @@
+name: panda-astc-wheel
+# Builds the Panda3D wheel pygbag loads in the browser (panda3d-1.11.0-cp312-cp312-wasm32_bi_emscripten.whl) WITH the ASTC patch, inside pygbag's own
+# python-wasm-sdk (emscripten 3.1.61, its CPython 3.12), then swaps the new panda3d/static.*.so into pygbag's published wheel.
+# Output: the wheel as a workflow artifact, plus a report of how its imports differ from the published module (a mismatch means it won't load).
+on:
+  workflow_dispatch:
+    inputs:
+      panda_ref:
+        description: "pmp-p/panda3d commit or branch to patch and build"
+        default: "46dafbd4d90cb40293247d4b875aaab4f7027b29"      # branch python-wasm-sdk, the branch pygbag's wheel comes from
+  push:
+    branches: [panda-astc]
+    paths:
+      - .github/workflows/panda-astc-wheel.yml
+      - tools/panda-astc/**
+permissions:
+  contents: read
+env:
+  SDK_TAG: 3.1.61.15bi
+  PANDA_REF: ${{ inputs.panda_ref || '46dafbd4d90cb40293247d4b875aaab4f7027b29' }}
+  CDN_WHEEL: https://pygame-web.github.io/archives/repo/cp312/panda3d-1.11.0-cp312-cp312-wasm32_bi_emscripten.whl
+jobs:
+  wheel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ours
+          sparse-checkout: tools/panda-astc
+      - uses: actions/checkout@v4
+        with:
+          repository: pmp-p/panda3d
+          ref: ${{ env.PANDA_REF }}
+          path: panda
+      - name: Apply the ASTC patch
+        run: |
+          cd panda
+          git apply --check ../ours/tools/panda-astc/panda-astc.patch
+          git apply ../ours/tools/panda-astc/panda-astc.patch
+          git diff --stat
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential ninja-build bison flex lz4 python3-pip wabt
+      - name: Fetch pygbag's SDK
+        run: |
+          curl -sL -o sdk.tar.lz4 https://github.com/pygame-web/python-wasm-sdk/releases/download/$SDK_TAG/python3.12-wasm-sdk-Ubuntu-22.04.tar.lz4
+          cd / && lz4 -dc $GITHUB_WORKSPACE/sdk.tar.lz4 | sudo tar -x
+          sudo chown -R $USER /opt/python-wasm-sdk
+          rm $GITHUB_WORKSPACE/sdk.tar.lz4
+          ls -la /opt/python-wasm-sdk/emsdk/.emscripten
+      - name: Build the Panda3D libraries (position independent)
+        working-directory: panda
+        run: |
+          export EMSDK=/opt/python-wasm-sdk/emsdk
+          export EM_CONFIG=$EMSDK/.emscripten
+          export PATH=$EMSDK/upstream/emscripten:$(echo $EMSDK/node/*/bin):$PATH
+          emcc --version | head -1
+          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include/python3.12
+          PYLIB=/opt/python-wasm-sdk/devices/emsdk/usr/lib
+          # -fPIC so the objects can go into a side module; EMCC_CFLAGS is added to every emcc call, including the ones makepanda makes
+          EMCC_CFLAGS="-fPIC" python3 makepanda/makepanda.py --git-commit=$PANDA_REF --target emscripten --python-incdir=$PYINC --python-libdir=$PYLIB \
+            --static --everything --no-pandatool --no-deploytools --no-jpeg --verbose --threads=4
+          ls built/lib | head -80
+      - name: Link the side module
+        working-directory: panda
+        run: |
+          export EMSDK=/opt/python-wasm-sdk/emsdk
+          export EM_CONFIG=$EMSDK/.emscripten
+          export PATH=$EMSDK/upstream/emscripten:$(echo $EMSDK/node/*/bin):$PATH
+          PYINC=/opt/python-wasm-sdk/devices/emsdk/usr/include/python3.12
+          cd built/lib
+          # which Python modules did this build make?  (core is required)
+          MODS=""
+          for m in core direct egg bullet physics fx; do [ -f libpy.panda3d.$m.cpython-312-wasm32-emscripten.a ] && MODS="$MODS $m"; done
+          echo "modules:$MODS"
+          { echo '#include "Python.h"'
+            for m in $MODS; do echo "extern PyMODINIT_FUNC PyInit_$m(void);"; done
+            cat ../../panda3d.static.c | sed -n '/^static PyObject \*/,/^PyMODINIT_FUNC PyInit_static/p' | sed '$d'
+            echo 'PyMODINIT_FUNC PyInit_static(void) {'
+            for m in $MODS; do echo "    load_submodule(\"panda3d\", PyInit_$m(), \"$m\");"; done
+            echo '    return PyModule_Create(&mod_panda3d_static);'
+            echo '}'; } > static.c
+          grep -n "PyInit_\|load_submodule(" static.c | head -30
+          emcc -O2 -fPIC -I$PYINC -c static.c -o static.o
+          LIBS=$(ls libpy.panda3d.*.a | grep -E "\.(core|direct|egg|bullet|physics|fx)\." | tr '\n' ' ')
+          emcc -O2 -sSIDE_MODULE=1 -sUSE_ZLIB=1 -sUSE_FREETYPE=1 -sUSE_HARFBUZZ=1 -sUSE_LIBPNG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_BULLET=1 \
+            -o static.cpython-312-wasm32-emscripten.so static.o -Wl,--start-group $LIBS libp3direct.a libpandaegg.a libpandabullet.a libpandaphysics.a libpandafx.a \
+            libpandagles2.a libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a -Wl,--end-group -lopenal
+          ls -la static.cpython-312-wasm32-emscripten.so
+      - name: Put it in a wheel and compare with the published one
+        run: |
+          mkdir out && cd out
+          curl -sL -o cdn.whl "$CDN_WHEEL"
+          cp ../panda/built/lib/static.cpython-312-wasm32-emscripten.so new.so
+          python3 - <<'PY'
+          import zipfile, shutil
+          src = zipfile.ZipFile("cdn.whl")
+          name = "panda3d-1.11.0-cp312-cp312-wasm32_bi_emscripten.whl"
+          with zipfile.ZipFile(name, "w", zipfile.ZIP_DEFLATED) as dst:
+              for i in src.infolist():
+                  data = src.read(i.filename)
+                  if i.filename == "panda3d/static.cpython-312-wasm32-emscripten.so":
+                      data = open("new.so", "rb").read()
+                  dst.writestr(i, data)
+          print(name)
+          PY
+          unzip -p cdn.whl panda3d/static.cpython-312-wasm32-emscripten.so > old.so
+          ls -la old.so new.so *.whl
+          for f in old new; do wasm-objdump -x -j Import $f.so | grep -E "func|global" | sed -E 's/^ *- (func|global)\[[0-9]+\] [^<]*<(.*)>.*/\1 \2/' | sort -u > $f.imports || true; wc -l $f.imports; done
+          echo "== imports the new module needs that the published one does not:"; comm -13 old.imports new.imports | head -80
+          echo "== the same count:"; comm -13 old.imports new.imports | wc -l
+          python3 - <<'PY'
+          import re
+          for f in ("old.so", "new.so"):
+              b = open(f, "rb").read()
+              print(f, "astc_6x6" in b.decode("latin1"), len(b))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panda3d-astc-wheel
+          path: |
+            out/*.whl
+            out/new.so
+            out/*.imports
+          retention-days: 14
