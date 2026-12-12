@@ -93,7 +93,7 @@ jobs:
           LIBS=$(ls libpy.panda3d.*.a | grep -E "\.(core|direct|egg|bullet|physics|fx)\." | tr '\n' ' ')
           emcc -O2 -sSIDE_MODULE=1 -sUSE_ZLIB=1 -sUSE_FREETYPE=1 -sUSE_HARFBUZZ=1 -sUSE_LIBPNG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_BULLET=1 \
             -o static.cpython-312-wasm32-emscripten.so static.o -Wl,--start-group $LIBS libp3direct.a libpandaegg.a libpandabullet.a libpandaphysics.a libpandafx.a \
-            libpandagles2.a libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a -Wl,--end-group -lopenal
+            libp3webgldisplay.a libp3openal_audio.a libpanda.a libpandaexpress.a libp3dtoolconfig.a libp3dtool.a -Wl,--end-group -lopenal
           ls -la static.cpython-312-wasm32-emscripten.so
       - name: Put it in a wheel and compare with the published one
         run: |
