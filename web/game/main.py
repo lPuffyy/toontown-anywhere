@@ -143,9 +143,19 @@ _r = _Reg.getGlobalPtr()
 print("web: image types:", [(_r.getType(i).getName(), list(_r.getType(i).getExtensions()) if hasattr(_r.getType(i), "getExtensions") else "") for i in range(_r.getNumTypes())])
 
 from panda3d.core import loadPrcFileData
-try:        # the engine build with ASTC textures starts its virtual file system in "/", so relative names (etc/Configrc.prc ...) were not found: point it at the game's folder
+try:        # the engine build with ASTC textures has no "ode" physics module yet (only golf and the ice-slide minigame use it): stand in empty classes so the game still starts
+    import panda3d.ode
+except ImportError:
+    import sys as _sys, types as _types
+    _ode = _types.ModuleType("panda3d.ode")
+    _ode.__getattr__ = lambda _n: type(_n, (), {"__init__": lambda self, *a, **k: None})
+    _sys.modules["panda3d.ode"] = _ode
+    print("web: panda3d.ode missing, using stand-ins")
+try:        # the engine build with ASTC textures only sees the browser's file system under "/play" and starts there, so show it the game's folders at their real paths and start in the game's folder
     from panda3d.core import VirtualFileSystem as _VFS, Filename as _FN
-    _VFS.get_global_ptr().chdir(_FN.from_os_specific(os.getcwd()))
+    _vfs = _VFS.get_global_ptr()
+    _vfs.mount(_FN("/data"), "/data", 0)
+    _vfs.chdir(_FN.from_os_specific(os.getcwd()))
 except Exception as _e:
     print("web: could not set the engine's folder:", _e)
 
