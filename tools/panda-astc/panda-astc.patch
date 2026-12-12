@@ -193,3 +193,60 @@ index 4ba2b58..ed99cff 100644
    };
  
    enum QualityLevel {
+diff --git a/panda/src/gobj/texturePool.cxx b/panda/src/gobj/texturePool.cxx
+--- a/panda/src/gobj/texturePool.cxx
++++ b/panda/src/gobj/texturePool.cxx
+@@ -319,6 +319,10 @@
+     LoaderOptions options;
+     resolve_filename(key._fullpath, orig_filename, read_mipmaps, options);
+     resolve_filename(key._alpha_fullpath, orig_alpha_filename, read_mipmaps, options);
++    if (downcase(key._fullpath.get_extension()) == "ktx" && downcase(orig_filename.get_extension()) != "ktx") {
++      // the .ktx already carries its alpha
++      key._alpha_fullpath = Filename();
++    }
+ 
+     Textures::const_iterator ti;
+     ti = _textures.find(key);
+@@ -511,6 +515,10 @@
+     MutexHolder holder(_lock);
+     resolve_filename(key._fullpath, orig_filename, read_mipmaps, options);
+     resolve_filename(key._alpha_fullpath, orig_alpha_filename, read_mipmaps, options);
++    if (downcase(key._fullpath.get_extension()) == "ktx" && downcase(orig_filename.get_extension()) != "ktx") {
++      // the .ktx already carries its alpha
++      key._alpha_fullpath = Filename();
++    }
+ 
+     Textures::const_iterator ti;
+     ti = _textures.find(key);
+@@ -1235,12 +1243,30 @@
+     return;
+   }
+ 
++  VirtualFileSystem *vfs = VirtualFileSystem::get_global_ptr();
++
++  // TTA: a game built for ASTC ships x.ktx (GPU-compressed, with its own mipmaps) next to, or instead of, x.jpg / x.png / x.rgb.
++  // When texture-prefer-ktx is on and such a file can be found, load that instead.
++  static ConfigVariableBool texture_prefer_ktx("texture-prefer-ktx", false,
++    PRC_DESC("Set this true to load x.ktx in place of x.jpg, x.png, x.rgb etc. whenever the .ktx can be found."));
++  if (texture_prefer_ktx) {
++    std::string oext = downcase(orig_filename.get_extension());
++    if (oext == "jpg" || oext == "png" || oext == "rgb" || oext == "tif" || oext == "tiff" || oext == "bmp" || oext == "tga") {
++      Filename ktx = orig_filename;
++      ktx.set_extension("ktx");
++      if (vfs->resolve_filename(ktx, get_model_path())) {
++        new_filename = ktx;
++        _relpath_lookup[orig_filename] = new_filename;
++        return;
++      }
++    }
++  }
++
+   new_filename = orig_filename;
+   if (read_mipmaps || (options.get_texture_flags() & LoaderOptions::TF_multiview)) {
+     new_filename.set_pattern(true);
+   }
+ 
+-  VirtualFileSystem *vfs = VirtualFileSystem::get_global_ptr();
+   vfs->resolve_filename(new_filename, get_model_path());
+ 
+   _relpath_lookup[orig_filename] = new_filename;
