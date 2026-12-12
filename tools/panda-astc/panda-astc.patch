@@ -1,0 +1,195 @@
+diff --git a/panda/src/glstuff/glGraphicsStateGuardian_src.cxx b/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
+index 08d4ad6..f94b1dc 100644
+--- a/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
++++ b/panda/src/glstuff/glGraphicsStateGuardian_src.cxx
+@@ -1542,6 +1542,12 @@ reset() {
+ #endif
+ 
+       default:
++        // ASTC (LDR): 0x93B0 + n for the 14 block footprints, 0x93D0 + n for sRGB.
++        if (formats[i] >= 0x93B0 && formats[i] <= 0x93BD) {
++          _compressed_texture_formats.set_bit((Texture::CompressionMode)(Texture::CM_astc_4x4 + (formats[i] - 0x93B0)));
++        } else if (formats[i] >= 0x93D0 && formats[i] <= 0x93DD) {
++          _compressed_texture_formats.set_bit((Texture::CompressionMode)(Texture::CM_astc_4x4 + (formats[i] - 0x93D0)));
++        }
+         break;
+       }
+     }
+@@ -10757,6 +10763,27 @@ get_external_image_format(Texture *tex) const {
+       }
+       break;
+ 
++    case Texture::CM_astc_4x4:
++    case Texture::CM_astc_5x4:
++    case Texture::CM_astc_5x5:
++    case Texture::CM_astc_6x5:
++    case Texture::CM_astc_6x6:
++    case Texture::CM_astc_8x5:
++    case Texture::CM_astc_8x6:
++    case Texture::CM_astc_8x8:
++    case Texture::CM_astc_10x5:
++    case Texture::CM_astc_10x6:
++    case Texture::CM_astc_10x8:
++    case Texture::CM_astc_10x10:
++    case Texture::CM_astc_12x10:
++    case Texture::CM_astc_12x12:
++      // ASTC always carries an alpha channel; the GL format enum is 0x93B0 + n (linear) or 0x93D0 + n (sRGB).
++      if (format == Texture::F_srgb || format == Texture::F_srgb_alpha) {
++        return 0x93D0 + (compression - Texture::CM_astc_4x4);
++      } else {
++        return 0x93B0 + (compression - Texture::CM_astc_4x4);
++      }
++
+     case Texture::CM_default:
+     case Texture::CM_off:
+     case Texture::CM_dxt2:
+@@ -11272,6 +11299,27 @@ get_internal_image_format(Texture *tex, bool force_sized) const {
+       }
+       break;
+ 
++    case Texture::CM_astc_4x4:
++    case Texture::CM_astc_5x4:
++    case Texture::CM_astc_5x5:
++    case Texture::CM_astc_6x5:
++    case Texture::CM_astc_6x6:
++    case Texture::CM_astc_8x5:
++    case Texture::CM_astc_8x6:
++    case Texture::CM_astc_8x8:
++    case Texture::CM_astc_10x5:
++    case Texture::CM_astc_10x6:
++    case Texture::CM_astc_10x8:
++    case Texture::CM_astc_10x10:
++    case Texture::CM_astc_12x10:
++    case Texture::CM_astc_12x12:
++      // ASTC always carries an alpha channel; the GL format enum is 0x93B0 + n (linear) or 0x93D0 + n (sRGB).
++      if (format == Texture::F_srgb || format == Texture::F_srgb_alpha) {
++        return 0x93D0 + (compression - Texture::CM_astc_4x4);
++      } else {
++        return 0x93B0 + (compression - Texture::CM_astc_4x4);
++      }
++
+     case Texture::CM_default:
+     case Texture::CM_off:
+     case Texture::CM_dxt2:
+diff --git a/panda/src/gobj/texture.cxx b/panda/src/gobj/texture.cxx
+index b8b1f5b..80d9775 100644
+--- a/panda/src/gobj/texture.cxx
++++ b/panda/src/gobj/texture.cxx
+@@ -2563,6 +2563,34 @@ format_compression_mode(CompressionMode cm) {
+     return "etc2";
+   case CM_eac:
+     return "eac";
++  case CM_astc_4x4:
++    return "astc_4x4";
++  case CM_astc_5x4:
++    return "astc_5x4";
++  case CM_astc_5x5:
++    return "astc_5x5";
++  case CM_astc_6x5:
++    return "astc_6x5";
++  case CM_astc_6x6:
++    return "astc_6x6";
++  case CM_astc_8x5:
++    return "astc_8x5";
++  case CM_astc_8x6:
++    return "astc_8x6";
++  case CM_astc_8x8:
++    return "astc_8x8";
++  case CM_astc_10x5:
++    return "astc_10x5";
++  case CM_astc_10x6:
++    return "astc_10x6";
++  case CM_astc_10x8:
++    return "astc_10x8";
++  case CM_astc_10x10:
++    return "astc_10x10";
++  case CM_astc_12x10:
++    return "astc_12x10";
++  case CM_astc_12x12:
++    return "astc_12x12";
+   }
+ 
+   return "**invalid**";
+@@ -2604,6 +2632,34 @@ string_compression_mode(const string &str) {
+     return CM_etc2;
+   } else if (cmp_nocase_uh(str, "eac") == 0) {
+     return CM_eac;
++  } else if (cmp_nocase_uh(str, "astc_4x4") == 0) {
++    return CM_astc_4x4;
++  } else if (cmp_nocase_uh(str, "astc_5x4") == 0) {
++    return CM_astc_5x4;
++  } else if (cmp_nocase_uh(str, "astc_5x5") == 0) {
++    return CM_astc_5x5;
++  } else if (cmp_nocase_uh(str, "astc_6x5") == 0) {
++    return CM_astc_6x5;
++  } else if (cmp_nocase_uh(str, "astc_6x6") == 0) {
++    return CM_astc_6x6;
++  } else if (cmp_nocase_uh(str, "astc_8x5") == 0) {
++    return CM_astc_8x5;
++  } else if (cmp_nocase_uh(str, "astc_8x6") == 0) {
++    return CM_astc_8x6;
++  } else if (cmp_nocase_uh(str, "astc_8x8") == 0) {
++    return CM_astc_8x8;
++  } else if (cmp_nocase_uh(str, "astc_10x5") == 0) {
++    return CM_astc_10x5;
++  } else if (cmp_nocase_uh(str, "astc_10x6") == 0) {
++    return CM_astc_10x6;
++  } else if (cmp_nocase_uh(str, "astc_10x8") == 0) {
++    return CM_astc_10x8;
++  } else if (cmp_nocase_uh(str, "astc_10x10") == 0) {
++    return CM_astc_10x10;
++  } else if (cmp_nocase_uh(str, "astc_12x10") == 0) {
++    return CM_astc_12x10;
++  } else if (cmp_nocase_uh(str, "astc_12x12") == 0) {
++    return CM_astc_12x12;
+   }
+ 
+   gobj_cat->error()
+@@ -4525,7 +4581,17 @@ do_read_ktx(CData *cdata, istream &in, const string &filename, bool header_only)
+     compression = CM_on;
+ 
+     KTXFormat base_format;
+-    switch ((KTXCompressedFormat)internal_format) {
++    if (internal_format >= 0x93B0 && internal_format <= 0x93BD) {
++      // ASTC, one of the 14 block footprints, linear colors.
++      format = F_rgba;
++      base_format = KTX_RGBA;
++      compression = (CompressionMode)(CM_astc_4x4 + (internal_format - 0x93B0));
++    } else if (internal_format >= 0x93D0 && internal_format <= 0x93DD) {
++      // The same, sRGB.
++      format = F_srgb_alpha;
++      base_format = KTX_SRGB_ALPHA;
++      compression = (CompressionMode)(CM_astc_4x4 + (internal_format - 0x93D0));
++    } else switch ((KTXCompressedFormat)internal_format) {
+     case KTX_COMPRESSED_RED:
+       format = F_red;
+       base_format = KTX_RED;
+diff --git a/panda/src/gobj/texture.h b/panda/src/gobj/texture.h
+index 4ba2b58..ed99cff 100644
+--- a/panda/src/gobj/texture.h
++++ b/panda/src/gobj/texture.h
+@@ -222,6 +222,24 @@ PUBLISHED:
+     CM_etc1,
+     CM_etc2,
+     CM_eac, // EAC: 1 or 2 channels.
++
++    // ASTC (LDR profile), one mode per block footprint; the number is the
++    // block size in texels.  16 bytes per block, so 4x4 is 8 bits per texel
++    // and 8x8 is 2 bits per texel.  Always has an alpha channel.
++    CM_astc_4x4,
++    CM_astc_5x4,
++    CM_astc_5x5,
++    CM_astc_6x5,
++    CM_astc_6x6,
++    CM_astc_8x5,
++    CM_astc_8x6,
++    CM_astc_8x8,
++    CM_astc_10x5,
++    CM_astc_10x6,
++    CM_astc_10x8,
++    CM_astc_10x10,
++    CM_astc_12x10,
++    CM_astc_12x12,
+   };
+ 
+   enum QualityLevel {
