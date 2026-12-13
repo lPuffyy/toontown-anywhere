@@ -143,7 +143,7 @@
     // stopped short and a bar showed along the bottom. There is no browser bar in that mode, so draw to the screen's full height there.
     let FH = H;
     try {
-      const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches);
       if (home && Math.min(W, H) >= 600 && outerWidth === innerWidth && outerHeight > innerHeight && outerHeight - innerHeight <= 100) FH = outerHeight;
     } catch (e) { FH = H; }
     if (FH !== H) document.documentElement.style.setProperty('--fh', FH + 'px');      // only the tablet case: everything else keeps the 100dvh canvas
@@ -176,7 +176,7 @@
   // drawn into that strip: the system does not show anything the page paints below its viewport.)
   const shortTablet = () => {
     try {
-      const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+      const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches);
       const sl = Math.max(screen.width, screen.height), ss = Math.min(screen.width, screen.height);
       return !!home && innerWidth > innerHeight && Math.min(innerWidth, innerHeight) >= 600 && Math.abs(innerWidth - sl) <= 2 && ss - innerHeight >= 10 && ss - innerHeight <= 60;
     } catch (e) { return false; }
@@ -1333,7 +1333,7 @@
   // ---- event notifications (Web Push): the server sends them from the mod panel; a phone needs the game on its Home Screen (iOS 16.4+)
   const PUSH_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches) || navigator.standalone === true;
   // [key, name, what a notification of that kind looks like]; the keys match the mod panel's Events tab
   const PUSH_TOPICS = [
     ['invasions', 'Cog invasions', 'A Cog invasion is taking over Toontown. Join the fight!'],
@@ -1709,7 +1709,7 @@
   // ------------------------------------------------------------------ opened in a normal browser tab on iPhone/iPad: show how to add it to the Home Screen
   const ua = navigator.userAgent || '';
   const isIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches);
   const qs = new URLSearchParams(location.search);
   let skipInstall = false; try { skipInstall = sessionStorage.getItem('tta.skipInstall') === '1'; } catch (e) {}
   const isAndroid = /Android/i.test(ua);

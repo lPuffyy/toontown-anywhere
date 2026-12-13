@@ -31,7 +31,7 @@ if "tta-ui.js" not in s:
 import json
 for f in ("icon-180.png", "icon-192.png", "icon-512.png"):
     shutil.copy(os.path.join(HERE, f), os.path.join(web, f))
-json.dump({"name": "Toontown: Anywhere", "short_name": "TT: Anywhere", "start_url": "./", "scope": "./", "display": "standalone",
+json.dump({"name": "Toontown: Anywhere", "short_name": "TT: Anywhere", "start_url": "./", "scope": "./", "display": "fullscreen", "display_override": ["fullscreen", "standalone"],
            "orientation": "landscape", "background_color": "#1c4cc4", "theme_color": "#1c4cc4",
            "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]},
           open(os.path.join(web, "manifest.webmanifest"), "w"))
