@@ -1728,7 +1728,8 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && hud.style.display !== 'none') keepAwake(); });
   // Open Toontown test build: served from the PC's own test server (port 8002), the files and the game connection are on that same machine
   if (!prefs.mode && location.port === '8002') { LS.setItem('tta_srv_mode', 'custom'); LS.setItem('tta_srv_res', location.origin); LS.setItem('tta_srv_game', 'ws://' + location.hostname + ':8766'); }
-  function begin() { if (!prefs.mode) showServerCard(false); else beginDownload(); }
+  // First launch: connect to Toontown: Anywhere without asking. The server card is still reachable later from the login screen's change-server button.
+  function begin() { if (!prefs.mode) useServer('default'); beginDownload(); }
   if (needInstall) {
     installUp = true; checkRotate();
     const ins = el('div', null, root); ins.id = 'tta-install';
