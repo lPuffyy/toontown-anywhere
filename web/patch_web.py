@@ -54,6 +54,11 @@ if "apple-touch-icon" not in s:
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
         '<meta name="theme-color" content="#1c4cc4">'))
     s = s.replace("</head>", tags + "</head>", 1)
+# iPadOS 26 Home Screen apps get a window one status bar short of the screen when the status bar is translucent (a grey strip along the bottom of the
+# game), and no CSS or script can grow it. An opaque status bar puts the page below the bar and fills the screen. iOS reads the tag when the icon is
+# added, so an iPad on iPadOS 26 or later asks for the opaque bar; every other device keeps the translucent one.
+if 'id="tta-ipad-bar"' not in s:
+    s = s.replace("</head>", '<script id="tta-ipad-bar">(function(){try{var u=navigator.userAgent,v=/Version\\/(\\d+)/.exec(u)||/CPU OS (\\d+)/.exec(u);if((/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))&&v&&+v[1]>=26){var m=document.querySelector(\'meta[name="apple-mobile-web-app-status-bar-style"]\');if(m)m.setAttribute(\'content\',\'black\');}}catch(e){}})();</script>' + chr(10) + "</head>", 1)
 open(index, "w", encoding="utf-8").write(s)
 for f in ("tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-vorbis.js", "sw.js"):
     shutil.copy(os.path.join(HERE, f), os.path.join(web, f))

@@ -144,7 +144,14 @@
     let FH = H;
     try {
       const home = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches);
-      if (home && Math.min(W, H) >= 600 && outerWidth === innerWidth && outerHeight > innerHeight && outerHeight - innerHeight <= 100) FH = outerHeight;
+      // Only on an iPad older than iPadOS 26. Newer iPads show nothing the page paints below their window, so drawing to outerHeight there cut the
+      // bottom row of the game off the screen (a grey bar and clipped bottom buttons); they draw to the window. (An iPad's touch UA keeps
+      // 'CPU OS 18_7' on iPadOS 26: Safari's own version is the true one.)
+      const ua = navigator.userAgent;
+      const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+      const mv = /Version\/(\d+)/.exec(ua) || /CPU OS (\d+)/.exec(ua);
+      const oldIpad = ipad && !!mv && parseInt(mv[1], 10) < 26;
+      if (home && oldIpad && Math.min(W, H) >= 600 && outerWidth === innerWidth && outerHeight > innerHeight && outerHeight - innerHeight <= 100) FH = outerHeight;
     } catch (e) { FH = H; }
     if (FH !== H) document.documentElement.style.setProperty('--fh', FH + 'px');      // only the tablet case: everything else keeps the 100dvh canvas
     else document.documentElement.style.removeProperty('--fh');
@@ -197,6 +204,26 @@
     setTimeout(() => { plog('JS| env vp try "' + t[0] + '" inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight + ' screen ' + screen.width + 'x' + screen.height + ' safeB ' + SAFE.b); relayout(); setTimeout(vpTry, 200); }, 450);
   }
   setTimeout(() => { vpBusy = true; vpRuns++; vpTry(); }, 2500);
+  // Quiet viewport lines (they reach the server even in normal sessions): the numbers that show why a strip is (or is not) left along the bottom of a
+  // tablet. Sent once the nudges above have had time to finish, again on every resize or turn (first 12), and after the fullscreen try below.
+  const vpReport = (tag) => {
+    try {
+      const hm = (h) => { const q = el('div', null, document.body, { position: 'fixed', top: '0', left: '0', width: '1px', height: h, visibility: 'hidden', pointerEvents: 'none' }); const r = Math.round(q.getBoundingClientRect().height); q.remove(); return r; };
+      const c = document.querySelector('canvas.emscripten'), cr = c ? c.getBoundingClientRect() : null, vv = window.visualViewport, de = document.documentElement, bd = document.body;
+      const dm = ['standalone', 'fullscreen', 'minimal-ui', 'browser'].filter((m) => window.matchMedia && matchMedia('(display-mode: ' + m + ')').matches).join('/');
+      plog('JS| session viewport ' + tag + ' inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight + ' screen ' + screen.width + 'x' + screen.height +
+        ' orient ' + ((screen.orientation && screen.orientation.type) || '-') + ' standalone ' + (navigator.standalone === true) + ' dm ' + dm + ' safe ' + SAFE.t + ',' + SAFE.r + ',' + SAFE.b + ',' + SAFE.l +
+        ' vv ' + (vv ? Math.round(vv.width) + 'x' + Math.round(vv.height) + '@' + Math.round(vv.offsetLeft) + ',' + Math.round(vv.offsetTop) : '-') +
+        ' vh ' + hm('100vh') + ' lvh ' + hm('100lvh') + ' svh ' + hm('100svh') + ' dvh ' + hm('100dvh') + ' html ' + Math.round(de.getBoundingClientRect().height) + '/' + de.clientHeight + ' body ' + Math.round(bd.getBoundingClientRect().height) +
+        ' root ' + Math.round(root.getBoundingClientRect().height) + ' canvas ' + (cr ? Math.round(cr.width) + 'x' + Math.round(cr.height) + '@' + Math.round(cr.left) + ',' + Math.round(cr.top) : '-') +
+        ' fh ' + (de.style.getPropertyValue('--fh') || '-') + ' fs ' + (document.fullscreenElement ? 'yes' : 'no') + ' nudges ' + vpStep + '/' + vpRuns + ' stuck ' + vpStuck() + ' dpr ' + devicePixelRatio);
+    } catch (e) { plog('JS| session viewport report failed ' + e.message); }
+  };
+  setTimeout(() => vpReport('settled'), 14000);
+  let vpRs = 0;
+  const vpOnTurn = (n) => { if (vpRs < 12) { vpRs++; setTimeout(() => vpReport(n + vpRs), 500); } };
+  addEventListener('resize', () => vpOnTurn('resize'));
+  addEventListener('orientationchange', () => vpOnTurn('turn'));
   // The window can also come up short LATER than the first check (iPadOS 26 Home Screen: 1180x788 on an 820-tall iPad, even after a reload or an
   // app switch), and the nudges above do clear it when run (the logs show 'viewport-fit toggled' giving 1180x820). So watch for it: whenever the
   // page is short again, start the nudges over (at most 4 rounds a visit, 8 s apart).
