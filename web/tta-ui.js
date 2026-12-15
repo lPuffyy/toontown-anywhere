@@ -1780,6 +1780,30 @@
       installUp = false; ins.remove(); checkRotate(); begin();
     });
   } else begin();
+  // iPadOS 26 Home Screen apps that were added with the translucent status bar are a status bar short of the screen: a grey strip along the bottom that
+  // nothing in the page can grow. Only a new icon fixes it (the page now asks for the opaque bar, see patch_web.py), so tell the player how to add it again.
+  // The tell: the window is exactly the top safe-area inset shorter than the screen. The fixed icon has no top inset, so it never asks.
+  (function () {
+    const v = /Version\/(\d+)/.exec(ua) || /CPU OS (\d+)/.exec(ua);
+    const ipad26 = (/iPad/.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1)) && !!v && parseInt(v[1], 10) >= 26;
+    if (!ipad26 || !standalone || lsGet('tta_ipadbar_skip', '') === '1') return;
+    let shown = false;
+    const hit = () => SAFE.t >= 10 && Math.abs((outerHeight - innerHeight) - SAFE.t) <= 4;
+    const show = () => {
+      shown = true;
+      plog('JS| session reinstall popup shown: inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight + ' safe top ' + SAFE.t);
+      const box = el('div', null, root); box.id = 'tta-install';
+      box.innerHTML = '<div class="box"><div class="h">Fix the grey bar along the bottom</div>' +
+        '<div class="reinstall-note" style="font:400 17px/1.4 system-ui,-apple-system,sans-serif;color:#1a3373">This copy of the game was added to your Home Screen before the fix, so iPadOS leaves a grey bar under it. Adding it again takes a minute. Your toons are safe on the server; you will just sign in again.</div>' +
+        '<ol><li><i>1</i><span>Touch and hold the <b>TT: Anywhere</b> icon on your Home Screen and remove it</span></li>' +
+        '<li><i>2</i><span>Open <b>' + location.host + '</b> in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b> (keep <b>Open as Web App</b> on) and tap <b>Add</b></span></li>' +
+        '<li><i>3</i><span>Open <b>TT: Anywhere</b> from your Home Screen</span></li></ol>' +
+        '<button class="go" id="tta-ri-later">Maybe later</button><button class="go skip" id="tta-ri-never">Do not show this again</button></div>';
+      box.querySelector('#tta-ri-later').addEventListener('click', () => box.remove());
+      box.querySelector('#tta-ri-never').addEventListener('click', () => { try { LS.setItem('tta_ipadbar_skip', '1'); } catch (e) {} box.remove(); });
+    };
+    [4000, 9000, 20000].forEach((ms) => setTimeout(() => { if (!shown && !installUp && hit()) show(); }, ms));
+  })();
   // screen facts for the test server's log (to work out odd screens such as foldables)
   function glInfo(c) {
     try {
