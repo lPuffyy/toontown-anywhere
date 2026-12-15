@@ -9,7 +9,7 @@ and no game file inside it.
 - **Ship:** SideStore / AltStore only, never the App Store. The release carries `altstore.json`, written by `panda_ios/make_source.py`; players add
   `https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/altstore.json` once.
 - **Screens:** landscape only, status bar and home indicator hidden, edge gestures deferred on every edge. On a two-screen phone (iPhone Duo) the
-  scene's screen is not `UIScreen.mainScreen`; `TTARightMargin` keeps the page's buttons out of the strip that does not take taps, through
+  scene's screen is not `UIScreen.mainScreen`; `TTARightMargin` keeps the page's buttons out of the system bar down the right side (62 pt on the Duo's inner screen, never less than 44 pt in full-display mode), through
   `additionalSafeAreaInsets` (the page reads it as `env(safe-area-inset-right)`).
 - **Icon:** `panda_ios/make_icon.py` draws it from `panda_ios/icon_source.jpg`; the Android and desktop builds use the same picture.
 

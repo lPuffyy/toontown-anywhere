@@ -17,12 +17,16 @@ static BOOL TTAWideScene(void) {
 }
 
 // The margin on the right the page has to keep its buttons inside (the same rules as the native app's TTAInsets): near-square iPhone windows
-// (the Duo's inner screen) have a system bar down the right side that swallows taps and is not part of the safe area, and in full-display mode the
-// strip beyond the main screen's width does not take taps either. The page reads this as env(safe-area-inset-right) and keeps its own buttons in.
+// (the Duo's inner screen) have a system bar down the right side that swallows taps and is not part of the safe area. The page reads this as
+// env(safe-area-inset-right) and keeps its own buttons in.
+// In full-display mode on the Duo this used to grow to half the strip beyond the cover screen's width plus 8 (about 144 pt of a 951 pt window,
+// so the Jump button sat about 18% in from the edge, which a tester reported). It is now the same bar margin as any near-square window.
+// If a Duo shows right-hand buttons that do not take taps, raise kWideSceneRightMargin (points) rather than going back to the strip formula.
+static const CGFloat kWideSceneRightMargin = 44.0;
 static CGFloat TTARightMargin(CGRect b) {
     CGFloat r = 0;
     if (UI_USER_INTERFACE_IDIOM() == UIUserInterfaceIdiomPhone && b.size.height > 0 && b.size.width / b.size.height < 1.9) r = MAX(44.0, b.size.width * 0.065);
-    if (TTAWideScene()) r = MAX(r, (gScene.screen.bounds.size.width - [UIScreen mainScreen].bounds.size.width) / 2.0 + 8.0);
+    if (TTAWideScene()) r = MAX(r, kWideSceneRightMargin);
     return r;
 }
 
