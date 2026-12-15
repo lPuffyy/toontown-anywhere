@@ -1792,7 +1792,7 @@
     const show = () => {
       shown = true;
       plog('JS| session reinstall popup shown: inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight + ' safe top ' + SAFE.t);
-      // built like the exit dialog (a native dialog: the same card, title font and buttons)
+      // built like the Settings card (a native dialog: its card, title font and action buttons)
       const dlg = el('dialog', null, root); dlg.id = 'tta-reinstall';
       dlg.setAttribute('aria-labelledby', 'tta-reinstall-heading');
       const h = el('h2', null, dlg); h.id = 'tta-reinstall-heading'; h.textContent = 'Fix the grey bar along the bottom';
@@ -1802,8 +1802,8 @@
       ['Touch and hold the TT: Anywhere icon on your Home Screen and remove it.',
         'Open ' + location.host + ' in Safari, tap Share, then Add to Home Screen (keep Open as Web App on) and tap Add.',
         'Open TT: Anywhere from your Home Screen.'].forEach((s) => { el('li', null, ol).textContent = s; });
-      const later = el('button', null, dlg); later.type = 'button'; later.textContent = 'Maybe Later'; later.autofocus = true;
-      const never = el('button', null, dlg); never.type = 'button'; never.textContent = 'Do Not Show Again';
+      const later = el('button', 'act done', dlg); later.type = 'button'; later.textContent = 'Maybe Later'; later.autofocus = true;
+      const never = el('button', 'act', dlg); never.type = 'button'; never.textContent = 'Do Not Show Again';
       later.addEventListener('click', () => dlg.close());
       never.addEventListener('click', () => { try { LS.setItem('tta_ipadbar_skip', '1'); } catch (e) {} dlg.close(); });
       dlg.addEventListener('close', () => dlg.remove());
