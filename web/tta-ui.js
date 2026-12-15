@@ -1792,15 +1792,22 @@
     const show = () => {
       shown = true;
       plog('JS| session reinstall popup shown: inner ' + innerWidth + 'x' + innerHeight + ' outer ' + outerWidth + 'x' + outerHeight + ' safe top ' + SAFE.t);
-      const box = el('div', null, root); box.id = 'tta-install';
-      box.innerHTML = '<div class="box"><div class="h">Fix the grey bar along the bottom</div>' +
-        '<div class="reinstall-note" style="font:400 17px/1.4 system-ui,-apple-system,sans-serif;color:#1a3373">This copy of the game was added to your Home Screen before the fix, so iPadOS leaves a grey bar under it. Adding it again takes a minute. Your toons are safe on the server; you will just sign in again.</div>' +
-        '<ol><li><i>1</i><span>Touch and hold the <b>TT: Anywhere</b> icon on your Home Screen and remove it</span></li>' +
-        '<li><i>2</i><span>Open <b>' + location.host + '</b> in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b> (keep <b>Open as Web App</b> on) and tap <b>Add</b></span></li>' +
-        '<li><i>3</i><span>Open <b>TT: Anywhere</b> from your Home Screen</span></li></ol>' +
-        '<button class="go" id="tta-ri-later">Maybe later</button><button class="go skip" id="tta-ri-never">Do not show this again</button></div>';
-      box.querySelector('#tta-ri-later').addEventListener('click', () => box.remove());
-      box.querySelector('#tta-ri-never').addEventListener('click', () => { try { LS.setItem('tta_ipadbar_skip', '1'); } catch (e) {} box.remove(); });
+      // built like the exit dialog (a native dialog: the same card, title font and buttons)
+      const dlg = el('dialog', null, root); dlg.id = 'tta-reinstall';
+      dlg.setAttribute('aria-labelledby', 'tta-reinstall-heading');
+      const h = el('h2', null, dlg); h.id = 'tta-reinstall-heading'; h.textContent = 'Fix the grey bar along the bottom';
+      const p = el('p', null, dlg);
+      p.textContent = 'This copy of the game was added to your Home Screen before the fix, so iPadOS leaves a grey bar under it. Adding it again takes a minute. Your Toons are safe on the server; you will just sign in again.';
+      const ol = el('ol', null, dlg);
+      ['Touch and hold the TT: Anywhere icon on your Home Screen and remove it.',
+        'Open ' + location.host + ' in Safari, tap Share, then Add to Home Screen (keep Open as Web App on) and tap Add.',
+        'Open TT: Anywhere from your Home Screen.'].forEach((s) => { el('li', null, ol).textContent = s; });
+      const later = el('button', null, dlg); later.type = 'button'; later.textContent = 'Maybe Later'; later.autofocus = true;
+      const never = el('button', null, dlg); never.type = 'button'; never.textContent = 'Do Not Show Again';
+      later.addEventListener('click', () => dlg.close());
+      never.addEventListener('click', () => { try { LS.setItem('tta_ipadbar_skip', '1'); } catch (e) {} dlg.close(); });
+      dlg.addEventListener('close', () => dlg.remove());
+      dlg.showModal();
     };
     [4000, 9000, 20000].forEach((ms) => setTimeout(() => { if (!shown && !installUp && hit()) show(); }, ms));
   })();
