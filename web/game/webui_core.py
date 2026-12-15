@@ -501,6 +501,8 @@ def _controls_visible():
         if state != _last_ui_state[0]:
             _last_ui_state[0] = state
             print("UI place state:", state, flush=True)
+        if state == "stickerBook" or getattr(getattr(la, "book", None), "entered", 0):
+            return 0   # the Shticker Book is open: a party activity or a minigame helper can still be listening for Control, and its buttons covered the book's tabs
         if state in ("walk", "swim", "finalBattle"):
             return 1
         if _action_key() or ui_tug_active() or _arrowkeys_active():
