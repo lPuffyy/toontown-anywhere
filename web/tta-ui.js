@@ -487,8 +487,13 @@
   const STORE = 0, DEFLATE = 8;      // zip compression methods
   const DATA_DESCRIPTOR = 8;         // zip flag bit 3: sizes written after the data, not in the local header
   const DESCRIPTOR_LENGTH = 16;      // signature, crc-32, compressed size, uncompressed size
+  const MAX_FILE_SIZE = 32 << 20;    // data descriptor search limit (the largest game file is 3.6 MB)
   async function decompress(data) {
-    return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    let decompressor;
+    try { decompressor = new DecompressionStream('deflate-raw'); }
+    catch (e) { throw new Error('unsupported pack format'); }      // missing in older browsers, such as iOS Safari before 16.4 and Chrome before 103
+    try { return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(decompressor)).arrayBuffer()); }
+    catch (e) { throw new Error('damaged pack'); }
   }
   async function streamUnzip(body, onBytes, onEntry, tap) {
     const reader = body.getReader();
@@ -509,7 +514,7 @@
       return true;
     }
     async function describedSize() {         // flag bit 3: compressed size, the offset of the first data descriptor that records it, or -1 if none
-      for (let at = 0; ; at++) {
+      for (let at = 0; at <= MAX_FILE_SIZE; at++) {
         if (len - pos < at + DESCRIPTOR_LENGTH && !(await fill(at + DESCRIPTOR_LENGTH))) return -1;
         const p = pos + at;
         if (buf[p] !== 0x50) {
@@ -520,6 +525,7 @@
         const dv = new DataView(buf.buffer, buf.byteOffset + p, DESCRIPTOR_LENGTH);
         if (dv.getUint32(0, true) === 0x08074b50 && dv.getUint32(8, true) === at) return at;
       }
+      return -1;
     }
     const dec = new TextDecoder();
     for (;;) {
@@ -618,7 +624,7 @@
           return;
         }
         if (LAZYFS && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
-        fsWrite(dest, data.slice());
+        fsWrite(dest, off === null ? data : data.slice());      // (a decompressed file is already a copy)
       }, chunks ? (v) => chunks.push(v) : null);
       if (putP) await putP;
       if (chunks) { try { await idb.put(key, new Blob(chunks, { type: 'application/zip' })); } catch (e) { console.warn('could not save ' + name, e); } chunks = null; }
