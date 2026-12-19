@@ -309,6 +309,53 @@ def fix_transparency(root, shader=True):
         print("web: transparency fix failed", traceback.format_exc())
 
 
+# The cut-out shader gives menus and buttons jagged edges, so interface models use this one instead: alpha fades out over
+# a band of 0.15 either side of 0.5 rather than cutting off at 0.5. That width smoothed the jagged edges the most without
+# blurring the art.
+_FRAG_SOFT = """#version 100
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+uniform sampler2D p3d_Texture0;
+varying vec2 uv;
+varying vec4 col;
+void main() {
+  vec4 t = texture2D(p3d_Texture0, uv) * col;
+  float a = smoothstep(0.35, 0.65, t.a);
+  if (a <= 0.0) discard;
+  gl_FragColor = vec4(t.rgb, a);
+}
+"""
+_soft_shader = [None]
+
+
+def _soft_attrib():
+    if _soft_shader[0] is None:
+        _soft_shader[0] = _Sh.make(_Sh.SL_GLSL, _VERT, _FRAG_SOFT)
+    return _SA.make(_soft_shader[0], 1)
+
+
+def soften_interface_edges(root):
+    if not _USE_TEST:
+        return
+    try:
+        cut, soft = _cut_attrib(), _soft_attrib()
+        for gn in root.findAllMatches("**/+GeomNode"):
+            node = gn.node()
+            for i in range(node.getNumGeoms()):
+                st = node.getGeomState(i)
+                if st.getAttrib(_SA) == cut:
+                    node.setGeomState(i, st.setAttrib(soft).setAttrib(_TA.make(_TA.MAlpha)))
+        for n in root.findAllMatches("**"):
+            if n.node().getAttrib(_SA) == cut:
+                n.setAttrib(soft)
+                n.setTransparency(_TA.MAlpha)
+    except BaseException:
+        print("web: interface edges failed", traceback.format_exc())
+
+
 # ?uber=1 (experiment): draw every loaded model with our own two shaders (textured / plain), not just the see-through ones, so that
 # overlapping pieces (doors on walls) are all computed the same way and line up exactly.
 from panda3d.core import TextureAttrib as _TxA, TexMatrixAttrib as _TMA, TexGenAttrib as _TGA
@@ -557,7 +604,9 @@ def _loadModel(self, *a, **k):
             fix_transparency(r, not is_char)
             apply_uber(r)
             boost_decals(r)
-            if "/gui/" not in path:
+            if "/gui/" in path:
+                soften_interface_edges(r)
+            else:
                 sharpen_world_textures(r)
             trim_texture_memory(r, "/gui/" in path)
         elif isinstance(r, (list, tuple)):
@@ -566,7 +615,9 @@ def _loadModel(self, *a, **k):
                     fix_transparency(x, not is_char)
                     apply_uber(x)
                     boost_decals(x)
-                    if "/gui/" not in path:
+                    if "/gui/" in path:
+                        soften_interface_edges(x)
+                    else:
                         sharpen_world_textures(x)
                     trim_texture_memory(x, "/gui/" in path)
     except BaseException:
