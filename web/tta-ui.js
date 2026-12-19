@@ -513,9 +513,9 @@
       }
       return true;
     }
-    async function describedSize() {         // flag bit 3: compressed size, the offset of the first data descriptor that records it, or -1 if none
+    async function describedSize() {         // flag bit 3: compressed size, the offset of the first data descriptor that records it, or -1 if none within MAX_FILE_SIZE
       for (let at = 0; at <= MAX_FILE_SIZE; at++) {
-        if (len - pos < at + DESCRIPTOR_LENGTH && !(await fill(at + DESCRIPTOR_LENGTH))) return -1;
+        if (len - pos < at + DESCRIPTOR_LENGTH && !(await fill(at + DESCRIPTOR_LENGTH))) throw new Error('pack ended early');
         const p = pos + at;
         if (buf[p] !== 0x50) {
           const next = buf.subarray(0, len).indexOf(0x50, p + 1);
