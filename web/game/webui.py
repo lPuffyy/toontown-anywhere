@@ -52,6 +52,38 @@ except BaseException:
     print(traceback.format_exc())
 
 
+_loadbar = {"wrapped": False}
+
+
+def _wrap_loading_screen():
+    """While the game loads a place it never lets the browser show the picture, so the game's own loading bar looks stuck. Tell the page when the
+    loading screen opens and closes: the page draws its own bar over it (an estimate that keeps moving). Wrapped once, as soon as the game has the class."""
+    if _loadbar["wrapped"]:
+        return
+    try:
+        from toontown.toontowngui import ToontownLoadingScreen as _tls
+    except BaseException:
+        return                                  # the game's files are not there yet: try again next frame
+    _loadbar["wrapped"] = True
+    cls = _tls.ToontownLoadingScreen
+    if getattr(T, "loadBar", None) is None:
+        return                                  # an older page has no bar of its own: leave the game's alone
+
+    def _shows(name, on):
+        orig = getattr(cls, name)
+
+        def wrapper(self, *a, **k):
+            try:
+                T.loadBar(on)
+            except BaseException:
+                pass
+            return orig(self, *a, **k)
+        setattr(cls, name, wrapper)
+    _shows("begin", True)
+    _shows("end", False)
+    _shows("abort", False)
+
+
 _rc = {"since": 0.0, "tries": []}
 _exit_manager = None
 
@@ -154,6 +186,7 @@ def poll():
         print("webui: clean exit preparation failed")
         print(traceback.format_exc())
     _auto_reconnect()
+    _wrap_loading_screen()
     try:
         take_action_events = getattr(T, "takeActionEvents", None)
         queued_action = callable(take_action_events)
