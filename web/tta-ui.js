@@ -324,25 +324,26 @@
   function loadDecor() {
     if (load.style.display === 'none') return;
     try { badge.id; } catch (e) { return; }                          // (the plate is made further down: too early to draw)
-    const barOn = bar.style.display !== 'none', barTop = parseFloat(bar.style.top) || H * 0.74;
-    const sTop = barOn ? barTop + (bar.offsetHeight || 14 * sc) + 8 * sc : (parseFloat(status.style.top) || H * 0.68 + 30);
-    status.style.top = sTop + 'px';                                  // words sit right under the bar, inside the card
-    const sBot = sTop + (status.offsetHeight || 40 * sc);
-    if (detail.textContent) detail.style.top = (sBot + 2 * sc) + 'px';
-    const dBot = detail.textContent ? sBot + 2 * sc + (detail.offsetHeight || 20 * sc) : sBot;
-    const top = (barOn ? barTop : sTop) - 20 * sc, cw = Math.min(W - 24, Math.max(Math.min(W * 0.6, 640) + 80 * sc, 420 * sc));
-    Object.assign(lcard.style, { width: cw + 'px', top: top + 'px', height: Math.max(40 * sc, dBot + 14 * sc - top) + 'px' });
-    const br = titleRect();                                           // the blue title plate, as on the sign-in screen
-    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
-    else badge.style.display = 'none';
-    // the movie: in the room between the plate and the bar
-    const plateBot = badge.style.display === 'none' ? Math.max(SAFE.t, 6) : parseFloat(badge.style.top) + parseFloat(badge.style.height);
-    const room = barTop - 10 * sc - (plateBot + 10 * sc), vw = Math.min(W - 24, room * 750 / 422), vh = vw * 422 / 750;
-    if (vidBad || room < 70) { vid.style.display = 'none'; vsnd.style.display = 'none'; }
-    else {
-      Object.assign(vid.style, { display: 'block', width: vw + 'px', height: vh + 'px', left: (W - vw) / 2 + 'px', top: plateBot + 10 * sc + (room - vh) / 2 + 'px' });
-      Object.assign(vsnd.style, { display: '', left: (W + vw) / 2 - 8 * sc - vsnd.offsetWidth + 'px', top: plateBot + 10 * sc + (room - vh) / 2 + vh - 8 * sc - vsnd.offsetHeight + 'px' });
+    const barOn = bar.style.display !== 'none', movie = !vidBad;
+    let barTop = parseFloat(bar.style.top) || H * 0.74;
+    if (movie) {
+      // the movie fills the screen (whole picture, black bars at the sides); only the bar and the words sit on top of it, low down like the launcher
+      const k = Math.min(W / 750, H / 422), vh = 422 * k, vTop = (H - vh) / 2;
+      Object.assign(vid.style, { display: 'block', left: '0px', top: '0px', width: W + 'px', height: H + 'px' });
+      const bh = bar.offsetHeight || 14 * sc, stH = status.offsetHeight || 24 * sc, dtH = detail.textContent ? (detail.offsetHeight || 18 * sc) : 0;
+      barTop = Math.min(vTop + vh * 0.88, H - Math.max(SAFE.b, 6) - 8 - (barOn ? bh + 8 * sc : 0) - stH - dtH - 2 * sc);
+      if (barOn) bar.style.top = barTop + 'px';
+      Object.assign(vsnd.style, { display: '', left: W - Math.max(SAFE.r, 8) - 10 - vsnd.offsetWidth + 'px', top: Math.max(SAFE.t, 6) + 8 + 'px' });
+      badge.style.display = 'none'; title.style.visibility = 'hidden'; logo.style.visibility = 'hidden';
+    } else {
+      vid.style.display = 'none'; vsnd.style.display = 'none';
+      const br = titleRect();                                         // no movie: the blue title plate, as on the sign-in screen
+      if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
+      else badge.style.display = 'none';
     }
+    const sTop = barOn ? barTop + (bar.offsetHeight || 14 * sc) + 8 * sc : (movie ? barTop : (parseFloat(status.style.top) || H * 0.68 + 30));
+    status.style.top = sTop + 'px';                                  // the words sit right under the bar
+    if (detail.textContent) detail.style.top = (sTop + (status.offsetHeight || 24 * sc) + 2 * sc) + 'px';
   }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
