@@ -749,6 +749,7 @@
     return br;
   }
   let kbMode = false;
+  let barGeo = null;               // where the bottom bar's five buttons go (set by loginLayout, used by the Settings button's own layout)
   // A physical keyboard (a desktop, an iPad with a Magic Keyboard) has no on-screen keyboard to make room for, so the sign-in stays where it is.
   // A page cannot ask what is attached, so: a mouse or trackpad that can hover is the first sign; a real key press while the screen has not shrunk is
   // the second; and a screen that does shrink under a focused field (a soft keyboard opened) switches the lift back on.
@@ -775,7 +776,7 @@
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
-        const plateMaxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        const plateMaxW = Math.min(W - 40, 700 * sc) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
         if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
@@ -789,7 +790,7 @@
         else {
           fs *= 0.88;                                    // a little smaller: the plate was too big
           title.style.fontSize = fs + 'px';
-          const maxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const maxW = Math.min(W - 40, 700 * sc) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
           const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
           for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
           Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
@@ -819,13 +820,12 @@
     lmsg.style.top = y0 + 184 * sc + 'px'; lmsg.style.fontSize = 17 * sc + 'px';
     credit.style.top = creditTop + 'px';
     legal.style.top = legalTop + 'px';
-    const pw = 126 * sc, ph = 30 * sc;
-    place(chg, W - pw - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8, pw, ph);
     // the bottom bar: full width, three wide yellow buttons spread evenly across it (like the launcher's Report a Bug / Player's Guide / Homepage row)
-    const bph = bar0 - 12 * sc, gap = 10 * sc, avail = W - 2 * (14 + Math.max(SAFE.l, SAFE.r)), bpw = Math.min(170 * sc, (avail - 2 * gap) / 3), rowW = 3 * bpw + 2 * gap;
+    const bph = bar0 - 12 * sc, gap = 10 * sc, avail = W - 2 * (14 + Math.max(SAFE.l, SAFE.r)), bpw = Math.min(170 * sc, (avail - 4 * gap) / 5), rowW = 5 * bpw + 4 * gap;
     const rowX = (W - rowW) / 2, rowY = H - barH + (bar0 - bph) / 2;
     Object.assign(bbar.style, { left: '0px', top: H - barH + 'px', width: W + 'px', height: barH + 'px' });
-    [fb, dis, red].forEach((b, i) => place(b, rowX + i * (bpw + gap), rowY, bpw, bph));
+    barGeo = { x: rowX, y: rowY, w: bpw, h: bph, gap };
+    [fb, dis, red, chg, null].forEach((b, i) => { if (b) place(b, rowX + i * (bpw + gap), rowY, bpw, bph); });
     const side = '40px';
     [hint, lmsg].forEach((n) => { n.style.left = side; n.style.right = side; });
     [credit, legal, chg, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
@@ -1621,7 +1621,7 @@
   layouts.push(() => place(gearBtn, W / 2 + 46 * sc, Math.max(SAFE.t, 6), 30 * sc, 28 * sc));
   const dsp = pill('Settings', null, null, login, 'light');
   dsp.addEventListener('click', showSettings);
-  layouts.push(() => { const ph = 30 * sc; place(dsp, W - 126 * sc - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8 + ph + 8, 126 * sc, ph); dsp.style.visibility = kbMode ? 'hidden' : ''; });
+  layouts.push(() => { if (barGeo) place(dsp, barGeo.x + 4 * (barGeo.w + barGeo.gap), barGeo.y, barGeo.w, barGeo.h); dsp.style.visibility = kbMode ? 'hidden' : ''; });
 
   // ------------------------------------------------------------------ typed chat: the game's own text box shows the text live;
   // this invisible input only brings up the keyboard and passes every keystroke to the game
