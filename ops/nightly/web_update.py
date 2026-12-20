@@ -21,7 +21,7 @@ import tarfile
 import time
 import zipfile
 
-SHELL_FILES = ["tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-vorbis.js", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png"]
+SHELL_FILES = ["tta-ui.css", "tta-ui.js", "news.json", "tta-audio.js", "tta-vorbis.js", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png"]
 ICONS = ("discord", "reddit", "facebook")
 SITE_FILES = ["index.html", "robots.txt", "sitemap.xml"]
 VERSIONED = ["tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-icons.js"]       # the files index.html names with ?v=<number>

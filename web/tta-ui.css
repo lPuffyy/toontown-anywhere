@@ -286,3 +286,12 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 /* the launcher's bottom bar: a blue strip across the foot of the sign-in with a bright top edge, the yellow buttons sitting in it */
 #tta-bbar { position: absolute; background: linear-gradient(180deg, #9cc3f7 0%, #5d93ea 18%, #3f7be0 100%); border-top: calc(2px * var(--sc)) solid #e9f2ff;
   box-shadow: 0 -2px 8px rgba(20,50,130,.25), inset 0 1px 0 rgba(255,255,255,.55); pointer-events: none; }
+/* Game News (the launcher's panel): heading in the title's yellow lettering, a white frosted panel, items with a small date, a bold title and plain text */
+#tta-newshead { position: absolute; font-weight: 700; color: #ffd926; -webkit-text-stroke: calc(4px * var(--sc)) #1c3f9c; paint-order: stroke fill; text-shadow: 0 3px 0 rgba(0,0,0,.35); white-space: nowrap; pointer-events: none; }
+#tta-news { position: absolute; box-sizing: border-box; padding: calc(14px * var(--sc)) calc(16px * var(--sc)); overflow-y: auto; -webkit-overflow-scrolling: touch; font-family: var(--lf, "Lucida Grande", "Segoe UI", Arial, sans-serif); color: #1a2f66;
+  background: linear-gradient(180deg, rgba(255,255,255,.96), rgba(255,255,255,.9)); border-radius: calc(18px * var(--sc)); box-shadow: 0 0 calc(12px * var(--sc)) rgba(255,255,255,.85), 0 0 0 1px rgba(110,140,210,.3); }
+#tta-news .ni { padding-bottom: .8em; margin-bottom: .8em; border-bottom: 1px solid rgba(40,80,170,.22); }
+#tta-news .ni:last-child { border-bottom: 0; margin-bottom: 0; }
+#tta-news .nd { font-size: .8em; color: #5a74b0; font-weight: 700; letter-spacing: .03em; }
+#tta-news .nt { font-weight: 700; font-size: 1.1em; color: #123a86; margin: .15em 0 .2em; }
+#tta-news .nb { line-height: 1.35; }

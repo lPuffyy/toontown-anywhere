@@ -703,7 +703,7 @@
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
     loginImg.style.display = (lo || ld) ? '' : 'none';
     vidRun(ld);
-    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor(); else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
+    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) { title.style.left = ''; title.style.right = ''; logo.style.left = ''; loadDecor(); } else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
   };
   new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
@@ -725,6 +725,17 @@
   // Toontown Infinite's licence asks that the attribution can be found through normal use of the game: it stays on the sign-in screen at all times
   const legal = el('div', null, login); legal.id = 'tta-legal';
   legal.innerHTML = 'Built on <a href="https://github.com/open-toontown/open-toontown" target="_blank" rel="noopener">Open Toontown</a><br>Based on Toontown Infinite &mdash; <a href="https://github.com/TT-Infinite-Archive/source" target="_blank" rel="noopener">https://github.com/TT-Infinite-Archive/source</a>';
+  // Game News: the launcher's news panel, down the left of the sign-in on wide screens. The words come from news.json beside the page (edit that file to post news).
+  const newsHead = el('div', null, login); newsHead.id = 'tta-newshead'; newsHead.textContent = 'Game News';
+  const news = el('div', null, login); news.id = 'tta-news';
+  (function loadNews() {
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const draw = (items) => {
+      news.innerHTML = items.length ? items.map((n) => '<div class="ni">' + (n.date ? '<div class="nd">' + esc(n.date) + '</div>' : '') + '<div class="nt">' + esc(n.title) + '</div>' + (n.body ? '<div class="nb">' + esc(n.body) + '</div>' : '') + '</div>').join('') : '<div class="ni nb">No news right now. Check back soon!</div>';
+    };
+    draw([]);
+    fetch('news.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((j) => draw(Array.isArray(j) ? j : (j && j.items) || [])).catch(() => {});
+  })();
   const bbar = el('div', null, login); bbar.id = 'tta-bbar';                 // the launcher's blue bottom bar the three buttons sit on
   const chg = pill('Change server', null, null, login, 'light');
   const dis = pill('Discord', 'discord', 'rgb(88,101,242)', login);
@@ -763,7 +774,14 @@
     const vv = window.visualViewport;
     const kb = kbMode && vv;
     const top = kb ? vv.offsetTop : 0;                  // the visible area above the keyboard starts here
-    const w = Math.min(W * 0.5, 380 * sc);
+    // wide screens: the title and sign-in move to the right-hand column and the news panel takes the left (the launcher's layout)
+    const wide = W >= 700 && W >= H * 1.25, nL = 14 + SAFE.l, nR = nL + (W - nL - 14 - SAFE.r) * 0.46, colL = wide ? nR + 14 : 0, colR = W - 14 - SAFE.r;
+    const cx = wide ? (colL + colR) / 2 : W / 2, colW = colR - colL;
+    if (login.style.display !== 'none') {
+      if (wide) { title.style.left = colL + 'px'; title.style.right = W - colR + 'px'; logo.style.left = cx + 'px'; }
+      else { title.style.left = ''; title.style.right = ''; logo.style.left = ''; }
+    }
+    const w = Math.min(wide ? colW * 0.7 : W * 0.5, 380 * sc);
     let y0 = kb ? top + 10 * sc : H * (haveArt ? 0.47 : 0.36);
     // (short screens, e.g. a phone browser with its toolbars: lift the fields, button and message so they end above the credit line,
     // shrink the logo to the room left over, and give up the credit line only when even that does not fit)
@@ -776,7 +794,7 @@
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
-        const plateMaxW = Math.min(W - 40, 700 * sc) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        const plateMaxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
         if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
@@ -790,21 +808,21 @@
         else {
           fs *= 0.88;                                    // a little smaller: the plate was too big
           title.style.fontSize = fs + 'px';
-          const maxW = Math.min(W - 40, 700 * sc) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const maxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
           const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
           for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
           Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
         }
       }
     }
-    const panelW = Math.min(W - 24, 700 * sc);
+    const panelW = wide ? colW : Math.min(W - 24, 700 * sc);
     // the labels and the fields sit side by side as one group, centred on the card (labels only when the card has room for both)
     const lblW = 118 * sc, showLbl = panelW - 40 * sc >= lblW + 10 * sc + 260 * sc;
-    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = W / 2 - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
-    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : W / 2) + 'px' }); });
+    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = cx - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
+    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : cx) + 'px' }); });
     uField.placeholder = showLbl ? '' : 'Toon name'; if (pField.placeholder === 'Password' || pField.placeholder === '') pField.placeholder = showLbl ? '' : 'Password';      // (the label says it; the 'Saved: just tap PLAY' note stays)
     [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
-    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: W / 2 + 'px' });
+    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: cx + 'px' });
     // the blue plate behind the title (or the logo picture)
     let br = (!kb && login.style.display !== 'none') ? titleRect() : null;
     if (br && br.width > 20 && br !== null && br.isTitle) {                  // the letters' spikes can reach below the line box: lift the title so the plate clears the card by a few pixels
@@ -814,8 +832,8 @@
     if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
     const bh = 52 * sc, bw = bh * 85 / 36;                          // (the launcher's PLAY picture is 85 x 36)
-    place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
-    place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card
+    place(playBtn, cx - bw / 2, y0 + 106 * sc, bw, bh);
+    place(forgot, cx + bw / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, cx + panelW / 2 - 10 * sc - (cx + bw / 2 + 6 * sc)), bh);      // inside the card
     hint.style.top = y0 + 160 * sc + 'px'; hint.style.fontSize = 17 * sc + 'px';
     lmsg.style.top = y0 + 184 * sc + 'px'; lmsg.style.fontSize = 17 * sc + 'px';
     credit.style.top = creditTop + 'px';
@@ -826,8 +844,12 @@
     Object.assign(bbar.style, { left: '0px', top: H - barH + 'px', width: W + 'px', height: barH + 'px' });
     barGeo = { x: rowX, y: rowY, w: bpw, h: bph, gap };
     [fb, dis, red, chg, null].forEach((b, i) => { if (b) place(b, rowX + i * (bpw + gap), rowY, bpw, bph); });
-    const side = '40px';
-    [hint, lmsg].forEach((n) => { n.style.left = side; n.style.right = side; });
+    [hint, lmsg].forEach((n) => { n.style.left = (wide ? colL + 16 : 40) + 'px'; n.style.right = (wide ? W - colR + 16 : 40) + 'px'; });
+    // the news panel: the heading over a white frosted panel that runs down to the credit lines
+    const nHead = 40 * sc, nTop = Math.max(SAFE.t, 6) + 4, nBot = legalTop - 6;
+    const showNews = wide && !kb && nBot - (nTop + nHead) > 60;
+    newsHead.style.display = news.style.display = showNews ? '' : 'none';
+    if (showNews) { place(newsHead, nL + 14 * sc, nTop, nR - nL, nHead); newsHead.style.fontSize = 30 * sc + 'px'; newsHead.style.lineHeight = nHead + 'px'; place(news, nL, nTop + nHead, nR - nL, nBot - nTop - nHead); news.style.fontSize = 14 * sc + 'px'; }
     [credit, legal, chg, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
     if (!showCredit) credit.style.visibility = 'hidden';
     logo.style.opacity = kb ? '0' : '';
