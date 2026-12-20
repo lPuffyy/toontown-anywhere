@@ -701,9 +701,13 @@
           const cs = getComputedStyle(title), cx = document.createElement('canvas').getContext('2d');
           cx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
           const m = cx.measureText(title.firstChild.textContent || ''), pad = 3 * sc;      // (3: the letters' outline and shadow)
-          if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
+          if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { isTitle: true, domTop: title.getBoundingClientRect().top, left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
         } catch (e) { /* keep the line box */ }
       }
+    }
+    if (br && br.width > 20 && br !== null && br.isTitle) {                  // the letters' spikes can reach below the line box: lift the title so the plate clears the card by a few pixels
+      const over = (br.top - 14 * sc + br.height + 28 * sc) - (y0 - 18 * sc - 5), room = br.top - 14 * sc - Math.max(SAFE.t, 4);
+      if (over > 0) { const lift = Math.min(over, Math.max(0, room)); title.style.top = (br.domTop - lift) + 'px'; br.top -= lift; }
     }
     if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
