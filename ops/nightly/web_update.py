@@ -2,7 +2,8 @@
 
 Not the game's packs (those come from the fork and the resources repository) but the files around them, in <web>/_play/ and <web>/root/:
 
-  shell files   tta-ui.js, tta-ui.css, tta-audio.js, tta-vorbis.js, sw.js, icon-*.png   copied as they are
+  shell files   tta-ui.js, tta-ui.css, news.json, tta-audio.js, tta-vorbis.js, sw.js, icon-*.png, the sign-in picture and install movie,
+                tta-play-*.png   copied as they are
   tta-icons.js  made from web/icons/*.png the way web/patch_web.py makes it
   glue          web/game/*.py inside the glue archives game_ot.apk (a zip) and game_ot.tar.gz (files under assets/); the page loads a
                 VERSIONED copy, game_ot-<number>.tar.gz, named in index.html, so a changed glue gets a new number
@@ -21,7 +22,8 @@ import tarfile
 import time
 import zipfile
 
-SHELL_FILES = ["tta-ui.css", "tta-ui.js", "news.json", "tta-audio.js", "tta-vorbis.js", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png"]
+SHELL_FILES = ["tta-ui.css", "tta-ui.js", "news.json", "tta-audio.js", "tta-vorbis.js", "sw.js", "icon-180.png", "icon-192.png", "icon-512.png",
+               "tta-login-bg.jpg", "tta-install-movie.mp4", "tta-play-U.png", "tta-play-R.png", "tta-play-D.png", "tta-play-g.png"]
 ICONS = ("discord", "reddit", "facebook")
 SITE_FILES = ["index.html", "robots.txt", "sitemap.xml"]
 VERSIONED = ["tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-icons.js"]       # the files index.html names with ?v=<number>
