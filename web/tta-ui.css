@@ -268,3 +268,11 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-lbar { background: linear-gradient(180deg, #d8dfe8 0%, #f3f6fa 100%); box-shadow: none; border: 1px solid #6e85a6; border-radius: 999px; }
 #tta-lbar i { background: linear-gradient(180deg, #74b9ff 0%, #2a7ae2 50%, #1d5ec4 100%); }
 #tta-hint { font-family: var(--lf, "Lucida Grande", "Segoe UI", Arial, sans-serif) !important; font-weight: 600 !important; font-size: calc(13px * var(--sc) * 1.1) !important; color: #123a86 !important; }
+
+/* turn-your-phone screen in the launcher's look: the street picture, the blue title-plate gradient, yellow lettering, a yellow launcher-button phone */
+#tta-rotate { background: #7fa9dd url(tta-login-bg.jpg) center / cover no-repeat; }
+#tta-rotate .box { background: linear-gradient(180deg, #3381e8 0%, #1c55bd 100%); border: 0; border-radius: 22px; padding: 26px 22px 24px;
+  box-shadow: 0 4px 0 rgba(10,40,120,.35), inset 0 0 0 2.5px rgba(255,255,255,.4); }
+#tta-rotate .tx { color: #ffd926; -webkit-text-stroke: 5px #1c3f9c; paint-order: stroke fill; text-shadow: none; }
+#tta-rotate .ph { background: linear-gradient(180deg, #fff27d 0%, #fde855 45%, #fbe034 62%, #ffd800 100%); border: 5px solid #ffd800;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), 2px 4px 0 rgba(10,40,120,.4); }
