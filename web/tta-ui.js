@@ -627,6 +627,9 @@
   // ------------------------------------------------------------------ the sign-in screen (same layout as the app)
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
+  // a street picture behind the sign-in screen only (shown while the sign-in is up)
+  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg'; loginImg.alt = ''; loginImg.style.display = 'none';
+  new MutationObserver(() => { loginImg.style.display = login.style.display === 'none' ? 'none' : ''; }).observe(login, { attributes: true, attributeFilter: ['style'] });
   const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
   const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
