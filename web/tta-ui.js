@@ -298,6 +298,15 @@
   const load = el('div', null, root);
   load.id = 'tta-load';
   const lcard = el('div', null, load); lcard.id = 'tta-lcard';                // the card the bar and the words sit on (under them)
+  // the launcher's install movie, between the title plate and the bar (it loads and plays only while a loading screen shows; silent until the player taps Sound)
+  const vid = el('video', null, load); vid.id = 'tta-lvid'; vid.muted = true; vid.loop = true; vid.playsInline = true; vid.preload = 'none'; vid.setAttribute('playsinline', ''); vid.setAttribute('muted', ''); vid.style.display = 'none';
+  const vsnd = el('button', null, load); vsnd.id = 'tta-vsnd'; vsnd.textContent = 'Sound: off'; vsnd.style.display = 'none';
+  vsnd.addEventListener('click', () => { vid.muted = !vid.muted; if (!vid.muted) { vid.volume = 0.7; vid.play().catch(() => {}); } vsnd.textContent = vid.muted ? 'Sound: off' : 'Sound: on'; });
+  let vidBad = false; vid.addEventListener('error', () => { vidBad = true; vid.style.display = 'none'; vsnd.style.display = 'none'; });
+  function vidRun(on) {
+    if (vidBad) return;
+    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) vid.pause();
+  }
   const bar = el('div', null, load); bar.id = 'tta-bar'; const barFill = el('i', null, bar);
   const status = el('div', null, load); status.id = 'tta-status';
   const detail = el('div', null, load); detail.id = 'tta-detail';
@@ -326,6 +335,14 @@
     const br = titleRect();                                           // the blue title plate, as on the sign-in screen
     if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
+    // the movie: in the room between the plate and the bar
+    const plateBot = badge.style.display === 'none' ? Math.max(SAFE.t, 6) : parseFloat(badge.style.top) + parseFloat(badge.style.height);
+    const room = barTop - 10 * sc - (plateBot + 10 * sc), vw = Math.min(W - 24, room * 750 / 422), vh = vw * 422 / 750;
+    if (vidBad || room < 70) { vid.style.display = 'none'; vsnd.style.display = 'none'; }
+    else {
+      Object.assign(vid.style, { display: 'block', width: vw + 'px', height: vh + 'px', left: (W - vw) / 2 + 'px', top: plateBot + 10 * sc + (room - vh) / 2 + 'px' });
+      Object.assign(vsnd.style, { display: '', left: (W + vw) / 2 - 8 * sc - vsnd.offsetWidth + 'px', top: plateBot + 10 * sc + (room - vh) / 2 + vh - 8 * sc - vsnd.offsetHeight + 'px' });
+    }
   }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
@@ -650,6 +667,7 @@
   const syncDecor = () => {
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
     loginImg.style.display = (lo || ld) ? '' : 'none';
+    vidRun(ld);
     if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor(); else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
   };
   new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });

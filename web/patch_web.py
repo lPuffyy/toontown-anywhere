@@ -60,7 +60,7 @@ if "apple-touch-icon" not in s:
 if 'id="tta-ipad-bar"' not in s:
     s = s.replace("</head>", '<script id="tta-ipad-bar">(function(){try{var u=navigator.userAgent,v=/Version\\/(\\d+)/.exec(u)||/CPU OS (\\d+)/.exec(u);if((/iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1))&&v&&+v[1]>=26){var m=document.querySelector(\'meta[name="apple-mobile-web-app-status-bar-style"]\');if(m)m.setAttribute(\'content\',\'black\');}}catch(e){}})();</script>' + chr(10) + "</head>", 1)
 open(index, "w", encoding="utf-8").write(s)
-for f in ("tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-vorbis.js", "sw.js", "tta-login-bg.jpg", "tta-play-U.png", "tta-play-R.png", "tta-play-D.png", "tta-play-g.png"):
+for f in ("tta-ui.css", "tta-ui.js", "tta-audio.js", "tta-vorbis.js", "sw.js", "tta-login-bg.jpg", "tta-play-U.png", "tta-play-R.png", "tta-play-D.png", "tta-play-g.png", "tta-install-movie.mp4"):
     shutil.copy(os.path.join(HERE, f), os.path.join(web, f))
 icons = {}
 for name in ("discord", "reddit", "facebook", "sprint"):
