@@ -323,7 +323,9 @@
     const dBot = detail.textContent ? sBot + 2 * sc + (detail.offsetHeight || 20 * sc) : sBot;
     const top = (barOn ? barTop : sTop) - 20 * sc, cw = Math.min(W - 24, Math.max(Math.min(W * 0.6, 640) + 80 * sc, 420 * sc));
     Object.assign(lcard.style, { width: cw + 'px', top: top + 'px', height: Math.max(40 * sc, dBot + 14 * sc - top) + 'px' });
-    badge.style.display = 'none'; title.style.visibility = 'hidden'; logo.style.visibility = 'hidden';      // the launcher's install screen shows no title either
+    const br = titleRect();                                           // the blue title plate, as on the sign-in screen
+    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
+    else badge.style.display = 'none';
   }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
