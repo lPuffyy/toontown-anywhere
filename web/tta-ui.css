@@ -297,3 +297,5 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-news .nb { line-height: 1.35; }
 #tta-news a { color: inherit; text-decoration: none; }
 #tta-news a:hover { text-decoration: underline; }
+/* the whole page layer ignores the pointer so the game underneath gets it; the news panel must take it back, or it can neither be scrolled nor its links tapped */
+#tta-news { pointer-events: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-user-select: text; user-select: text; }
