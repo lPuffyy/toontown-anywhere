@@ -297,6 +297,7 @@
   // ------------------------------------------------------------------ loading screen
   const load = el('div', null, root);
   load.id = 'tta-load';
+  const lcard = el('div', null, load); lcard.id = 'tta-lcard';                // the card the bar and the words sit on (under them)
   const bar = el('div', null, load); bar.id = 'tta-bar'; const barFill = el('i', null, bar);
   const status = el('div', null, load); status.id = 'tta-status';
   const detail = el('div', null, load); detail.id = 'tta-detail';
@@ -306,15 +307,32 @@
   layouts.push(() => {
     const bw = Math.min(W * 0.6, 640);
     Object.assign(bar.style, { width: bw + 'px', top: H * 0.68 - 29 + 'px' });
-    status.style.top = H * 0.68 + 30 + 'px';
+    status.style.top = H * 0.68 + 30 + 'px'; setTimeout(loadDecor, 0);
     detail.style.top = H * 0.68 + 30 + 34 * sc * 1.45 + 10 * sc + 'px';      // under the (outlined, larger) status line, whatever the screen size
     Object.assign(errBtn.style, { left: (W - 170) / 2 + 'px', top: H - 64 + 'px', width: '170px', height: '40px', fontSize: '16px' });
   });
+  // the loading screens look like the sign-in: the street picture, the blue title plate, and one card holding the bar and the words
+  function loadDecor() {
+    if (load.style.display === 'none') return;
+    try { badge.id; } catch (e) { return; }                          // (the plate is made further down: too early to draw)
+    const barOn = bar.style.display !== 'none', barTop = parseFloat(bar.style.top) || H * 0.68 - 29;
+    const sTop = barOn ? barTop + (bar.offsetHeight || 20 * sc) + 10 * sc : (parseFloat(status.style.top) || H * 0.68 + 30);
+    status.style.top = sTop + 'px';                                  // words sit right under the bar, inside the card
+    const sBot = sTop + (status.offsetHeight || 40 * sc);
+    if (detail.textContent) detail.style.top = (sBot + 2 * sc) + 'px';
+    const dBot = detail.textContent ? sBot + 2 * sc + (detail.offsetHeight || 20 * sc) : sBot;
+    const top = (barOn ? barTop : sTop) - 20 * sc, cw = Math.min(W - 24, Math.max(Math.min(W * 0.6, 640) + 80 * sc, 420 * sc));
+    Object.assign(lcard.style, { width: cw + 'px', top: top + 'px', height: Math.max(40 * sc, dBot + 14 * sc - top) + 'px' });
+    const br = titleRect();
+    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
+    else badge.style.display = 'none';
+  }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
     if (frac != null) { bar.style.display = ''; barFill.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
+    loadDecor();
   }
-  function showLoad(on) { load.style.display = on ? '' : 'none'; }
+  function showLoad(on) { load.style.display = on ? '' : 'none'; if (on) loadDecor(); }
   function showError(msg) {
     spin.style.display = 'none'; status.textContent = 'Something went wrong';
     errBox.textContent = msg; errBox.style.display = ''; errBtn.style.display = '';
@@ -629,7 +647,14 @@
   login.id = 'tta-login'; login.style.display = 'none';
   // a street picture behind the sign-in screen only (shown while the sign-in is up)
   const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=4'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
-  new MutationObserver(() => { const off = login.style.display === 'none'; loginImg.style.display = off ? 'none' : ''; if (off) badge.style.display = 'none'; }).observe(login, { attributes: true, attributeFilter: ['style'] });
+  const syncDecor = () => {
+    const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
+    loginImg.style.display = (lo || ld) ? '' : 'none';
+    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor();
+  };
+  new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
+  syncDecor();                                                       // (the first screen is already showing)
   const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
   const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
@@ -653,6 +678,21 @@
   dis.addEventListener('click', () => window.open('https://discord.gg/f7YYstu7dA', '_blank', 'noopener'));
   red.addEventListener('click', () => window.open('https://www.reddit.com/r/ToontownAnywhere/s/p7FFnl9jGJ', '_blank', 'noopener'));
   fb.addEventListener('click', () => window.open('https://www.facebook.com/share/g/1MBDDxGoxi/?mibextid=wwXIfr', '_blank', 'noopener'));
+  // where the title (or the logo picture) is drawn, fitted to the letters themselves: the blue plate goes behind it
+  function titleRect() {
+    let br = null;
+    if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
+    else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') {
+      const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect();
+      try {                                           // fit the plate to the letters themselves (the line box this font gives has more room above the capitals than below)
+        const cs = getComputedStyle(title), cx = document.createElement('canvas').getContext('2d');
+        cx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const m = cx.measureText(title.firstChild.textContent || ''), pad = 3 * sc;      // (3: the letters' outline and shadow)
+        if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { isTitle: true, domTop: title.getBoundingClientRect().top, left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
+      } catch (e) { /* keep the line box */ }
+    }
+    return br;
+  }
   let kbMode = false;
   function loginLayout() {
     const vv = window.visualViewport;
@@ -701,19 +741,7 @@
     [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
     Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: W / 2 + 'px' });
     // the blue plate behind the title (or the logo picture)
-    let br = null;
-    if (!kb && login.style.display !== 'none') {
-      if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
-      else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') {
-        const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect();
-        try {                                           // fit the plate to the letters themselves (the line box this font gives has more room above the capitals than below)
-          const cs = getComputedStyle(title), cx = document.createElement('canvas').getContext('2d');
-          cx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
-          const m = cx.measureText(title.firstChild.textContent || ''), pad = 3 * sc;      // (3: the letters' outline and shadow)
-          if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { isTitle: true, domTop: title.getBoundingClientRect().top, left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
-        } catch (e) { /* keep the line box */ }
-      }
-    }
+    let br = (!kb && login.style.display !== 'none') ? titleRect() : null;
     if (br && br.width > 20 && br !== null && br.isTitle) {                  // the letters' spikes can reach below the line box: lift the title so the plate clears the card by a few pixels
       const over = (br.top - 14 * sc + br.height + 28 * sc) - (y0 - 18 * sc - 5), room = br.top - 14 * sc - Math.max(SAFE.t, 4);
       if (over > 0) { const lift = Math.min(over, Math.max(0, room)); title.style.top = (br.domTop - lift) + 'px'; br.top -= lift; }

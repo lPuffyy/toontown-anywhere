@@ -222,3 +222,11 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 .tta-lbl { position: absolute; text-align: right; font: 700 19px var(--mf); color: #1a3373; white-space: nowrap; pointer-events: none; }
 #tta-login .tta-pill, #tta-login .tta-pill.light { background: linear-gradient(#fff08a 0%, #ffd926 46%, #ffbf00 54%, #ffd400 100%) !important; color: #1a3380; border-color: #1f4da6; }
 #tta-login .tta-pill img { filter: brightness(0) opacity(.75); }
+
+/* ---- loading screens, in the sign-in's look: one white card holding a blue-rimmed bar and dark blue words, under the blue title plate */
+#tta-lcard { position: absolute; left: 50%; transform: translateX(-50%); box-sizing: border-box; background: rgba(255,255,255,.9); border: 4px solid #1f4da6; border-radius: 26px;
+  box-shadow: 0 6px 0 rgba(20,51,115,.35), 0 12px 28px rgba(20,51,115,.28); }
+#tta-load #tta-bar { background: #e9f1ff; border: 3px solid #1f4da6; border-radius: 999px; box-shadow: inset 0 2px 4px rgba(20,51,115,.25); height: calc(18px * var(--sc) * 1.1); min-height: 16px; }
+#tta-load #tta-bar i { background: linear-gradient(#fff08a, #ffd926 45%, #ffbf00 55%, #ffd400); border-radius: 999px; box-shadow: inset 0 -2px 3px rgba(150,90,0,.35); }
+#tta-load #tta-status { color: #1a3373; -webkit-text-stroke: 0; font-size: calc(30px * var(--sc)); }
+#tta-load #tta-detail { color: #1a3373; opacity: .8; text-shadow: none; }
