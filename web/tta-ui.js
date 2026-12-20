@@ -628,7 +628,7 @@
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
   // a street picture behind the sign-in screen only (shown while the sign-in is up)
-  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=2'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
+  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=3'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
   new MutationObserver(() => { const off = login.style.display === 'none'; loginImg.style.display = off ? 'none' : ''; if (off) badge.style.display = 'none'; }).observe(login, { attributes: true, attributeFilter: ['style'] });
   const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
   const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
