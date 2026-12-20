@@ -629,7 +629,7 @@
   login.id = 'tta-login'; login.style.display = 'none';
   // a street picture behind the sign-in screen only (shown while the sign-in is up)
   const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=2'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
-  new MutationObserver(() => { loginImg.style.display = login.style.display === 'none' ? 'none' : ''; }).observe(login, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(() => { const off = login.style.display === 'none'; loginImg.style.display = off ? 'none' : ''; if (off) badge.style.display = 'none'; }).observe(login, { attributes: true, attributeFilter: ['style'] });
   const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
   const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
@@ -670,17 +670,17 @@
       if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
-        const lt = Math.max(H * 0.04, 10), lh = Math.min(H * 0.40, 200 * sc, y0 - 6 - lt);
+        const lt = Math.max(H * 0.04, 10) + 12 * sc, lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
       }
       if (title.style.display !== 'none' && login.style.display !== 'none') {
         // the text title (shown until the logo picture loads) sits above the fields too: up and smaller on a short screen
-        const tt = Math.max(minTop, H * 0.04), room = y0 - 8 - tt;
+        const tt = Math.max(minTop, H * 0.04) + 12 * sc, room = y0 - 18 * sc - 6 - 12 * sc - tt;
         let fs = parseFloat(title.style.fontSize) || 56 * sc;
         if (fs * 1.2 > room) fs = room / 1.2;
         if (fs < 14) title.style.visibility = 'hidden';
-        else Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 8 - fs * 1.2) + 'px' });
+        else Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
       }
     }
     const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
@@ -690,14 +690,14 @@
     [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : W / 2) + 'px' }); });
     uField.placeholder = showLbl ? '' : 'Toon name'; if (pField.placeholder === 'Password' || pField.placeholder === '') pField.placeholder = showLbl ? '' : 'Password';      // (the label says it; the 'Saved: just tap PLAY' note stays)
     [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
-    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 232 * sc + 'px', left: W / 2 + 'px' });
+    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: W / 2 + 'px' });
     // the blue plate behind the title (or the logo picture)
     let br = null;
     if (!kb && login.style.display !== 'none') {
       if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
       else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') { const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect(); }
     }
-    if (br && br.width > 20) { const bt = br.top - 12 * sc; Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: bt + 'px', width: br.width + 52 * sc + 'px', height: Math.max(20, Math.min(br.height + 24 * sc, y0 - 18 * sc - 6 - bt)) + 'px' }); }
+    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 12 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 24 * sc + 'px' });
     else badge.style.display = 'none';
     const bw = 220 * sc, bh = 48 * sc;
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
