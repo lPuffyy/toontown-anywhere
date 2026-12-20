@@ -790,7 +790,11 @@
   // A page cannot ask what is attached, so: a mouse or trackpad that can hover is the first sign; a real key press while the screen has not shrunk is
   // the second; and a screen that does shrink under a focused field (a soft keyboard opened) switches the lift back on.
   let hwKb = false; try { hwKb = matchMedia('(any-pointer: fine) and (any-hover: hover)').matches; } catch (e) {}
+  // An iPad is never lifted just because a field got focus: with a Magic Keyboard there is no on-screen keyboard (only a thin shortcut bar), so the
+  // lift waits for the screen to really shrink. A shift left behind when the keyboard goes away is undone (iOS sometimes leaves the page scrolled).
+  const isIPad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   let baseVH = 0;
+  const unstick = () => { const go = () => { if (!softKbUp()) { try { window.scrollTo(0, 0); const se = document.scrollingElement; if (se) se.scrollTop = 0; } catch (e) {} } }; go(); setTimeout(go, 120); setTimeout(go, 450); };
   const vvH = () => (window.visualViewport ? visualViewport.height : window.innerHeight);
   const softKbUp = () => baseVH > 0 && vvH() < baseVH * 0.85;
   const noteBase = () => { const a = document.activeElement; if (!(a === uField || a === pField)) baseVH = Math.max(window.innerHeight, vvH()); };
@@ -883,9 +887,11 @@
   layouts.push(loginLayout);
   if (window.visualViewport) {
     visualViewport.addEventListener('resize', () => {
-      const a = document.activeElement;
-      if (hwKb && (a === uField || a === pField) && softKbUp()) { hwKb = false; kbMode = true; }      // a soft keyboard opened after all (the keyboard was detached)
-      if (kbMode) loginLayout();
+      const a = document.activeElement, inField = a === uField || a === pField, up = softKbUp(), was = kbMode;
+      if (inField && up) { hwKb = false; kbMode = true; }                                        // the screen really shrank: a soft keyboard is up
+      else if (kbMode && !up && (inField ? (isIPad || hwKb) : true)) kbMode = false;           // it went away (or was only the thin shortcut bar)
+      if (kbMode || was) loginLayout();
+      if (!up) unstick();
     });
     visualViewport.addEventListener('scroll', () => { if (kbMode) loginLayout(); });
   }
@@ -931,12 +937,12 @@
   }
   [uField, pField].forEach((f) => {
     f.setAttribute('enterkeyhint', f === pField ? 'go' : 'next');
-    f.addEventListener('focus', () => { kbMode = !hwKb; loginLayout(); });
+    f.addEventListener('focus', () => { kbMode = !hwKb && !isIPad; loginLayout(); });
     f.addEventListener('keydown', (e) => {            // a real key (not the Android soft keyboard's 229) while the screen has not shrunk: a physical keyboard
       if (e.isTrusted && e.keyCode !== 229 && e.key !== 'Unidentified' && !softKbUp() && !hwKb) { hwKb = true; if (kbMode) { kbMode = false; loginLayout(); } }
     });
     f.addEventListener('blur', () => setTimeout(() => {
-      if (document.activeElement !== uField && document.activeElement !== pField) { kbMode = false; loginLayout(); window.scrollTo(0, 0); }
+      if (document.activeElement !== uField && document.activeElement !== pField) { kbMode = false; loginLayout(); unstick(); }
     }, 80));
   });
   login.addEventListener('pointerdown', (e) => { if (e.target === login || e.target === credit || e.target === lmsg || e.target === hint) { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } });
