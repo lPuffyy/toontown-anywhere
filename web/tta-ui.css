@@ -208,3 +208,12 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-lbar.done i { transform: scaleX(1); transition: transform .25s ease-out; animation: none; }
 @keyframes ttalbar { from { transform: scaleX(.02); } to { transform: scaleX(.95); } }
 @media (prefers-reduced-motion: reduce) { #tta-lbar.run i { animation-duration: 90s; } }
+/* ---- sign-in restyle: the fields sit on one card, glossy PLAY, outlined pills (like the PC launcher, with our own colours) ---- */
+#tta-panel { position: absolute; transform: translateX(-50%); background: rgba(255,255,255,.9); border: 4px solid #1f4da6; border-radius: 26px; pointer-events: none;
+  box-shadow: 0 6px 0 rgba(20,51,115,.35), 0 12px 26px rgba(10,30,90,.35); }
+#tta-login .tta-field { background: #fff; border-color: #2c5fc4; box-shadow: inset 0 2px 4px rgba(20,51,115,.18); }
+#tta-login .tta-btn { background: linear-gradient(#fff08a 0%, #ffd926 46%, #ffbf00 54%, #ffd400 100%); border-color: #8c520d;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.75), 0 4px 0 #8c520d, 0 8px 14px rgba(70,40,0,.3); }
+#tta-login .tta-btn:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255,255,255,.75), 0 1px 0 #8c520d; }
+#tta-login .tta-pill { border: 3px solid #1f4da6; box-shadow: 0 3px 0 rgba(20,51,115,.45); }
+#tta-login .tta-link { text-decoration: underline; font-size: calc(12px * var(--sc)); white-space: nowrap; }

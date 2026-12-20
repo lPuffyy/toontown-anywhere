@@ -627,6 +627,7 @@
   // ------------------------------------------------------------------ the sign-in screen (same layout as the app)
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
+  const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
   const pField = field('Password', true, login, 'password', 'current-password');
   const playBtn = el('button', 'tta-btn on', login); playBtn.textContent = 'PLAY!';
@@ -678,9 +679,11 @@
       }
     }
     [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: w + 'px', top: y0 + i * 52 * sc + 'px', left: W / 2 + 'px' }); });
+    const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
+    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 232 * sc + 'px', left: W / 2 + 'px' });
     const bw = 220 * sc, bh = 48 * sc;
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
-    place(forgot, (W + bw) / 2 + 10 * sc, y0 + 106 * sc, 150 * sc, bh);
+    place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card
     hint.style.top = y0 + 160 * sc + 'px'; hint.style.fontSize = 17 * sc + 'px';
     lmsg.style.top = y0 + 184 * sc + 'px'; lmsg.style.fontSize = 17 * sc + 'px';
     credit.style.top = creditTop + 'px';
