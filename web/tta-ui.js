@@ -725,6 +725,7 @@
   // Toontown Infinite's licence asks that the attribution can be found through normal use of the game: it stays on the sign-in screen at all times
   const legal = el('div', null, login); legal.id = 'tta-legal';
   legal.innerHTML = 'Built on <a href="https://github.com/open-toontown/open-toontown" target="_blank" rel="noopener">Open Toontown</a><br>Based on Toontown Infinite &mdash; <a href="https://github.com/TT-Infinite-Archive/source" target="_blank" rel="noopener">https://github.com/TT-Infinite-Archive/source</a>';
+  const bbar = el('div', null, login); bbar.id = 'tta-bbar';                 // the launcher's blue bottom bar the three buttons sit on
   const chg = pill('Change server', null, null, login, 'light');
   const dis = pill('Discord', 'discord', 'rgb(88,101,242)', login);
   const red = pill('Reddit', 'reddit', 'rgb(255,69,0)', login);
@@ -748,6 +749,15 @@
     return br;
   }
   let kbMode = false;
+  // A physical keyboard (a desktop, an iPad with a Magic Keyboard) has no on-screen keyboard to make room for, so the sign-in stays where it is.
+  // A page cannot ask what is attached, so: a mouse or trackpad that can hover is the first sign; a real key press while the screen has not shrunk is
+  // the second; and a screen that does shrink under a focused field (a soft keyboard opened) switches the lift back on.
+  let hwKb = false; try { hwKb = matchMedia('(any-pointer: fine) and (any-hover: hover)').matches; } catch (e) {}
+  let baseVH = 0;
+  const vvH = () => (window.visualViewport ? visualViewport.height : window.innerHeight);
+  const softKbUp = () => baseVH > 0 && vvH() < baseVH * 0.85;
+  const noteBase = () => { const a = document.activeElement; if (!(a === uField || a === pField)) baseVH = Math.max(window.innerHeight, vvH()); };
+  noteBase(); window.addEventListener('resize', noteBase);
   function loginLayout() {
     const vv = window.visualViewport;
     const kb = kbMode && vv;
@@ -756,7 +766,7 @@
     let y0 = kb ? top + 10 * sc : H * (haveArt ? 0.47 : 0.36);
     // (short screens, e.g. a phone browser with its toolbars: lift the fields, button and message so they end above the credit line,
     // shrink the logo to the room left over, and give up the credit line only when even that does not fit)
-    const legalH = 25 * sc, legalTop = H - legalH - Math.max(SAFE.b, 4);
+    const bar0 = (H < 460 ? 32 : 46) * sc, barH = bar0 + Math.max(SAFE.b, 0), legalH = 25 * sc, legalTop = H - barH - legalH - 4;
     const creditTop = legalTop - 14 * sc, stack = 208 * sc, minTop = Math.max(SAFE.t, 6) + 8;
     let showCredit = true;
     if (!kb) {
@@ -786,7 +796,7 @@
         }
       }
     }
-    const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
+    const panelW = Math.min(W - 24, 700 * sc);
     // the labels and the fields sit side by side as one group, centred on the card (labels only when the card has room for both)
     const lblW = 118 * sc, showLbl = panelW - 40 * sc >= lblW + 10 * sc + 260 * sc;
     const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = W / 2 - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
@@ -811,21 +821,25 @@
     legal.style.top = legalTop + 'px';
     const pw = 126 * sc, ph = 30 * sc;
     place(chg, W - pw - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8, pw, ph);
-    const lby = H - Math.max(SAFE.b, 4) - 22 * sc - 8 - 30 * sc, lbx = 14 + SAFE.l;
-    place(fb, lbx, lby - 76 * sc, 112 * sc, ph);
-    place(dis, lbx, lby - 38 * sc, 112 * sc, ph);
-    place(red, lbx, lby, 112 * sc, ph);
-    // (keep the hint and message clear of the Discord/Reddit buttons: a long message wraps instead of running under them)
-    const clear = lbx + 112 * sc + 12, side = (W - 2 * clear >= 300 ? Math.max(40, clear) : 40) + 'px';
+    // the bottom bar: full width, three wide yellow buttons spread evenly across it (like the launcher's Report a Bug / Player's Guide / Homepage row)
+    const bph = bar0 - 12 * sc, gap = 10 * sc, avail = W - 2 * (14 + Math.max(SAFE.l, SAFE.r)), bpw = Math.min(170 * sc, (avail - 2 * gap) / 3), rowW = 3 * bpw + 2 * gap;
+    const rowX = (W - rowW) / 2, rowY = H - barH + (bar0 - bph) / 2;
+    Object.assign(bbar.style, { left: '0px', top: H - barH + 'px', width: W + 'px', height: barH + 'px' });
+    [fb, dis, red].forEach((b, i) => place(b, rowX + i * (bpw + gap), rowY, bpw, bph));
+    const side = '40px';
     [hint, lmsg].forEach((n) => { n.style.left = side; n.style.right = side; });
-    [credit, legal, chg, fb, dis, red].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
+    [credit, legal, chg, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
     if (!showCredit) credit.style.visibility = 'hidden';
     logo.style.opacity = kb ? '0' : '';
     title.style.opacity = kb ? '0' : '';
   }
   layouts.push(loginLayout);
   if (window.visualViewport) {
-    visualViewport.addEventListener('resize', () => { if (kbMode) loginLayout(); });
+    visualViewport.addEventListener('resize', () => {
+      const a = document.activeElement;
+      if (hwKb && (a === uField || a === pField) && softKbUp()) { hwKb = false; kbMode = true; }      // a soft keyboard opened after all (the keyboard was detached)
+      if (kbMode) loginLayout();
+    });
     visualViewport.addEventListener('scroll', () => { if (kbMode) loginLayout(); });
   }
   function loginMessage(m, bad) { lmsg.textContent = m; lmsg.className = bad ? 'bad' : ''; lmsg.id = 'tta-msg'; }
@@ -870,7 +884,10 @@
   }
   [uField, pField].forEach((f) => {
     f.setAttribute('enterkeyhint', f === pField ? 'go' : 'next');
-    f.addEventListener('focus', () => { kbMode = true; loginLayout(); });
+    f.addEventListener('focus', () => { kbMode = !hwKb; loginLayout(); });
+    f.addEventListener('keydown', (e) => {            // a real key (not the Android soft keyboard's 229) while the screen has not shrunk: a physical keyboard
+      if (e.isTrusted && e.keyCode !== 229 && e.key !== 'Unidentified' && !softKbUp() && !hwKb) { hwKb = true; if (kbMode) { kbMode = false; loginLayout(); } }
+    });
     f.addEventListener('blur', () => setTimeout(() => {
       if (document.activeElement !== uField && document.activeElement !== pField) { kbMode = false; loginLayout(); window.scrollTo(0, 0); }
     }, 80));
