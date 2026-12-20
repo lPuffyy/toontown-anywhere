@@ -108,7 +108,7 @@ footer a { color: #fff }
       <div class="card">
         <h3 class="toon">Windows</h3>
         <p>The launcher for the full game on your PC. It downloads the game client and files for you and keeps them up to date.</p>
-        <a class="dl" data-launcher="windows" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_x64-setup.exe" rel="noopener">Download for Windows</a>
+        <a class="dl" data-launcher="windows" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">Download for Windows</a>
         <p class="note">64-bit Windows. Windows may warn about an unknown publisher: choose <b>More info</b>, then <b>Run anyway</b>.</p>
         <details class="note mt6">
           <summary><b>Learn more:</b> the browser game in its own window</summary>
@@ -119,13 +119,13 @@ footer a { color: #fff }
       <div class="card">
         <h3 class="toon">Mac</h3>
         <p>The launcher for the full game on your Mac. It downloads the game client and files for you and keeps them up to date.</p>
-        <a class="dl" data-launcher="mac" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_aarch64.dmg" rel="noopener">Download for Mac</a>
+        <a class="dl" data-launcher="mac" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">Download for Mac</a>
         <p class="note">Apple Silicon Macs (M1 and newer).</p>
       </div>
       <div class="card">
         <h3 class="toon">Linux and Steam Deck</h3>
         <p>The launcher for the full game, as one AppImage file: download it, allow it to run as a program, open it. It downloads the game client and files for you.</p>
-        <a class="dl" data-launcher="linux" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_amd64.AppImage" rel="noopener">Download AppImage</a>
+        <a class="dl" data-launcher="linux" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">Download AppImage</a>
         <p class="note">64-bit PCs. A .deb package is on the <a href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">releases page</a> too.</p>
         <details class="note mt6">
           <summary><b>Learn more:</b> the browser game in its own window</summary>
@@ -208,7 +208,7 @@ footer a { color: #fff }
     e.preventDefault();
     apps.scrollIntoView({ behavior: "smooth", block: "start" });
   });
-  // keep the launcher buttons on the newest release (the links above stay as a fallback)
+  // point each launcher button straight at the newest release's file (the links above go to the newest release page, so they are never out of date even if this cannot run)
   var want = { windows: /_x64-setup\.exe$/, mac: /_aarch64\.dmg$/, linux: /^Toontown-Anywhere_[^ ]*_amd64\.AppImage$/ };
   if (window.fetch) fetch("https://api.github.com/repos/DarthMDev/toontown-anywhere-launcher/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
     if (!rel || !rel.assets) return;
