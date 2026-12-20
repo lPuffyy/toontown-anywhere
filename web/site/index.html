@@ -102,14 +102,36 @@ footer a { color: #fff }
 
   <section class="card" id="apps">
     <h2 class="toon">Get the app</h2>
-    <p>Pick how you want to play. The native client and browser apps use the same account and connect to the same server. Everything here is free and needs no app store.</p>
+    <p>Pick how you want to play. The desktop launcher and the browser apps use the same account and connect to the same server. Everything here is free and needs no app store.</p>
     <a class="dl" href="/play/">Play in your browser</a>
     <div class="cards mt10">
       <div class="card">
-        <h3 class="toon">Native desktop client</h3>
-        <p>Install the launcher to play the native game client on Windows, Linux or macOS. It downloads the client and game files for you.</p>
-        <a class="dl" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">Get native launcher</a>
-        <p class="note">Windows and Linux: 64-bit PCs. macOS: Apple Silicon.</p>
+        <h3 class="toon">Windows</h3>
+        <p>The launcher for the full game on your PC. It downloads the game client and files for you and keeps them up to date.</p>
+        <a class="dl" data-launcher="windows" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_x64-setup.exe" rel="noopener">Download for Windows</a>
+        <p class="note">64-bit Windows. Windows may warn about an unknown publisher: choose <b>More info</b>, then <b>Run anyway</b>.</p>
+        <details class="note mt6">
+          <summary><b>Learn more:</b> the browser game in its own window</summary>
+          <p class="mt6">Installs for your account, no administrator needed. Updates itself.</p>
+          <a class="dl" href="https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/TTAnywhere-Setup.exe" rel="noopener">Download browser version</a>
+        </details>
+      </div>
+      <div class="card">
+        <h3 class="toon">Mac</h3>
+        <p>The launcher for the full game on your Mac. It downloads the game client and files for you and keeps them up to date.</p>
+        <a class="dl" data-launcher="mac" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_aarch64.dmg" rel="noopener">Download for Mac</a>
+        <p class="note">Apple Silicon Macs (M1 and newer).</p>
+      </div>
+      <div class="card">
+        <h3 class="toon">Linux and Steam Deck</h3>
+        <p>The launcher for the full game, as one AppImage file: download it, allow it to run as a program, open it. It downloads the game client and files for you.</p>
+        <a class="dl" data-launcher="linux" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_amd64.AppImage" rel="noopener">Download AppImage</a>
+        <p class="note">64-bit PCs. A .deb package is on the <a href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">releases page</a> too.</p>
+        <details class="note mt6">
+          <summary><b>Learn more:</b> the browser game in its own window</summary>
+          <p class="mt6">One AppImage file. Updates itself.</p>
+          <a class="dl" href="https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/TTAnywhere-x86_64.AppImage" rel="noopener">Download browser version</a>
+        </details>
       </div>
       <div class="card">
         <h3 class="toon">iPhone and iPad</h3>
@@ -135,17 +157,6 @@ footer a { color: #fff }
             <li>Open <b>TT: Anywhere</b> from your Home screen.</li>
           </ol>
         </details>
-      </div>
-      <div class="card">
-        <h3 class="toon">Windows</h3>
-        <p>The browser game in its own window. Installs for your account, no administrator needed. Updates itself.</p>
-        <a class="dl" href="https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/TTAnywhere-Setup.exe" rel="noopener">Download for Windows</a>
-        <p class="note">Windows may warn about an unknown publisher: choose <b>More info</b>, then <b>Run anyway</b>.</p>
-      </div>
-      <div class="card">
-        <h3 class="toon">Linux and Steam Deck</h3>
-        <p>The browser game in its own window. One AppImage file: download it, allow it to run as a program, open it. Updates itself.</p>
-        <a class="dl" href="https://github.com/lPuffyy/toontown-anywhere/releases/latest/download/TTAnywhere-x86_64.AppImage" rel="noopener">Download AppImage</a>
       </div>
     </div>
   </section>
@@ -197,6 +208,15 @@ footer a { color: #fff }
     e.preventDefault();
     apps.scrollIntoView({ behavior: "smooth", block: "start" });
   });
+  // keep the launcher buttons on the newest release (the links above stay as a fallback)
+  var want = { windows: /_x64-setup\.exe$/, mac: /_aarch64\.dmg$/, linux: /^Toontown-Anywhere_[^ ]*_amd64\.AppImage$/ };
+  if (window.fetch) fetch("https://api.github.com/repos/DarthMDev/toontown-anywhere-launcher/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
+    if (!rel || !rel.assets) return;
+    Object.keys(want).forEach(function (os) {
+      var a = rel.assets.filter(function (x) { return want[os].test(x.name); })[0], el = document.querySelector("a[data-launcher='" + os + "']");
+      if (a && el) el.href = a.browser_download_url;
+    });
+  }).catch(function () {});
   var b = document.getElementById("copysrc"), t = document.getElementById("src");
   if (!b || !t) return;
   b.addEventListener("click", function () {
