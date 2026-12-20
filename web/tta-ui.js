@@ -627,9 +627,11 @@
   // ------------------------------------------------------------------ the sign-in screen (same layout as the app)
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
+  const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
   const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
   const pField = field('Password', true, login, 'password', 'current-password');
+  const lblU = el('div', 'tta-lbl', login), lblP = el('div', 'tta-lbl', login); lblU.textContent = 'Toon name:'; lblP.textContent = 'Password:';
   const playBtn = el('button', 'tta-btn on', login); playBtn.textContent = 'PLAY!';
   const forgot = el('button', 'tta-link on', login); forgot.textContent = 'Forgot password?';
   // (the new-player hint stays up on its own line; sign-in errors and progress go on the line below it instead of replacing it)
@@ -678,9 +680,22 @@
         else Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 8 - fs * 1.2) + 'px' });
       }
     }
-    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: w + 'px', top: y0 + i * 52 * sc + 'px', left: W / 2 + 'px' }); });
     const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
+    // the labels and the fields sit side by side as one group, centred on the card (labels only when the card has room for both)
+    const lblW = 118 * sc, showLbl = panelW - 40 * sc >= lblW + 10 * sc + 260 * sc;
+    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = W / 2 - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
+    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : W / 2) + 'px' }); });
+    uField.placeholder = showLbl ? '' : 'Toon name'; if (pField.placeholder === 'Password' || pField.placeholder === '') pField.placeholder = showLbl ? '' : 'Password';      // (the label says it; the 'Saved: just tap PLAY' note stays)
+    [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
     Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 232 * sc + 'px', left: W / 2 + 'px' });
+    // the blue plate behind the title (or the logo picture)
+    let br = null;
+    if (!kb && login.style.display !== 'none') {
+      if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
+      else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') { const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect(); }
+    }
+    if (br && br.width > 20) { const bt = br.top - 12 * sc; Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: bt + 'px', width: br.width + 52 * sc + 'px', height: Math.max(20, Math.min(br.height + 24 * sc, y0 - 18 * sc - 6 - bt)) + 'px' }); }
+    else badge.style.display = 'none';
     const bw = 220 * sc, bh = 48 * sc;
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
     place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card

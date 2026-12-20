@@ -217,3 +217,8 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-login .tta-btn:active { transform: translateY(3px); box-shadow: inset 0 2px 0 rgba(255,255,255,.75), 0 1px 0 #8c520d; }
 #tta-login .tta-pill { border: 3px solid #1f4da6; box-shadow: 0 3px 0 rgba(20,51,115,.45); }
 #tta-login .tta-link { text-decoration: underline; font-size: calc(12px * var(--sc)); white-space: nowrap; }
+#tta-badge { position: absolute; display: none; background: linear-gradient(#4f98f2, #1d58c6); border: 4px solid #a6cfff; border-radius: 24px; pointer-events: none;
+  box-shadow: 0 6px 0 rgba(15,45,120,.55), 0 12px 24px rgba(10,30,90,.35); }
+.tta-lbl { position: absolute; text-align: right; font: 700 19px var(--mf); color: #1a3373; white-space: nowrap; pointer-events: none; }
+#tta-login .tta-pill, #tta-login .tta-pill.light { background: linear-gradient(#fff08a 0%, #ffd926 46%, #ffbf00 54%, #ffd400 100%) !important; color: #1a3380; border-color: #1f4da6; }
+#tta-login .tta-pill img { filter: brightness(0) opacity(.75); }
