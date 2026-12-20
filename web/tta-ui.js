@@ -666,7 +666,7 @@
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
   // a street picture behind the sign-in screen only (shown while the sign-in is up)
-  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=5'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
+  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=6'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
   const syncDecor = () => {
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
     loginImg.style.display = (lo || ld) ? '' : 'none';
