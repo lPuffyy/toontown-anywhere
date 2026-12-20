@@ -695,9 +695,17 @@
     let br = null;
     if (!kb && login.style.display !== 'none') {
       if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
-      else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') { const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect(); }
+      else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') {
+        const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect();
+        try {                                           // fit the plate to the letters themselves (the line box this font gives has more room above the capitals than below)
+          const cs = getComputedStyle(title), cx = document.createElement('canvas').getContext('2d');
+          cx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+          const m = cx.measureText(title.firstChild.textContent || ''), pad = 3 * sc;      // (3: the letters' outline and shadow)
+          if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
+        } catch (e) { /* keep the line box */ }
+      }
     }
-    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 12 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 24 * sc + 'px' });
+    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
     const bw = 220 * sc, bh = 48 * sc;
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
