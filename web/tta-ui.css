@@ -282,3 +282,4 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-vsnd { position: absolute; z-index: 5; pointer-events: auto; padding: calc(3px * var(--sc)) calc(10px * var(--sc)); border-radius: 999px; cursor: pointer; touch-action: manipulation;
   border: 2px solid #ffd800; background: linear-gradient(180deg, #fff27d 0%, #fde855 45%, #fbe034 62%, #ffd800 100%); color: #2078fd; font: 700 calc(12px * var(--sc) * 1.1) Arial, Helvetica, sans-serif; box-shadow: 1px 2px 0 rgba(60,90,160,.45); }
 #tta-lvid { background: #000; border-radius: 0; box-shadow: none; object-fit: contain; }
+#tta-load.movie #tta-spin { display: none !important; }

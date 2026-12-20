@@ -335,7 +335,9 @@
       if (barOn) bar.style.top = barTop + 'px';
       Object.assign(vsnd.style, { display: '', left: W - Math.max(SAFE.r, 8) - 10 - vsnd.offsetWidth + 'px', top: Math.max(SAFE.t, 6) + 8 + 'px' });
       badge.style.display = 'none'; title.style.visibility = 'hidden'; logo.style.visibility = 'hidden';
+      load.classList.add('movie');                                    // (no spinning wheel over the movie: see the style sheet)
     } else {
+      load.classList.remove('movie');
       vid.style.display = 'none'; vsnd.style.display = 'none';
       const br = titleRect();                                         // no movie: the blue title plate, as on the sign-in screen
       if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
