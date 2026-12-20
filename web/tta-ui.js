@@ -305,7 +305,7 @@
   let vidBad = false; vid.addEventListener('error', () => { vidBad = true; vid.style.display = 'none'; vsnd.style.display = 'none'; });
   function vidRun(on) {
     if (vidBad) return;
-    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) vid.pause();
+    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4?v=2'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) vid.pause();
   }
   const bar = el('div', null, load); bar.id = 'tta-bar'; const barFill = el('i', null, bar);
   const status = el('div', null, load); status.id = 'tta-status';
