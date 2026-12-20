@@ -703,7 +703,7 @@
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
     loginImg.style.display = (lo || ld) ? '' : 'none';
     vidRun(ld);
-    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor(); else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
+    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) { title.style.left = ''; title.style.right = ''; logo.style.left = ''; loadDecor(); } else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
   };
   new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
@@ -721,10 +721,47 @@
   hint.id = 'tta-hint';
   const lmsg = el('div', null, login); lmsg.id = 'tta-msg';
   const credit = el('div', null, login); credit.id = 'tta-credit';
-  credit.textContent = 'Official client for Toontown: Anywhere';
+  credit.textContent = 'Official client for Toontown: Anywhere'; credit.style.display = 'none';      // (dropped to leave room for the bottom bar; the attribution line below stays)
   // Toontown Infinite's licence asks that the attribution can be found through normal use of the game: it stays on the sign-in screen at all times
   const legal = el('div', null, login); legal.id = 'tta-legal';
   legal.innerHTML = 'Built on <a href="https://github.com/open-toontown/open-toontown" target="_blank" rel="noopener">Open Toontown</a><br>Based on Toontown Infinite &mdash; <a href="https://github.com/TT-Infinite-Archive/source" target="_blank" rel="noopener">https://github.com/TT-Infinite-Archive/source</a>';
+  // Game News: the launcher's news panel, down the left of the sign-in on wide screens. It shows the same feed as the Discord commit channel:
+  // the pull requests merged into the live branches of the game and the website (the newest 15), read from GitHub. If GitHub cannot be reached
+  // (or has rationed this network), the last copy this device saw is used, then news.json beside the page.
+  const newsHead = el('div', null, login); newsHead.id = 'tta-newshead'; newsHead.textContent = 'Game News';
+  const news = el('div', null, login); news.id = 'tta-news';
+  (function loadNews() {
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
+    const plain = (t) => String(t || '').split('\n').filter((l) => !/generated with|co-authored-by/i.test(l)).join(' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const clip = (t, n) => (t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…');
+    const draw = (items) => {
+      news.innerHTML = items.length ? items.map((n) => '<div class="ni">' + (n.date ? '<div class="nd">' + esc(n.date) + (n.by ? ' · ' + esc(n.by) : '') + '</div>' : '') +
+        '<div class="nt">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.title) + '</a>' : esc(n.title)) + '</div>' + (n.body ? '<div class="nb">' + esc(n.body) + '</div>' : '') + '</div>').join('')
+        : '<div class="ni nb">No news right now. Check back soon!</div>';
+    };
+    const FEEDS = [['lPuffyy/open-toontown-anywhere', 'anywhere', 'game'], ['lPuffyy/toontown-anywhere', 'main', 'website']];
+    const KEY = 'tta_news_v1';
+    const fromCache = () => { try { const c = JSON.parse(LS.getItem(KEY) || 'null'); return c && Array.isArray(c.items) ? c : null; } catch (e) { return null; } };
+    draw([]);
+    const cached = fromCache();
+    if (cached) draw(cached.items);
+    if (cached && Date.now() - cached.at < 600000) return;                 // seen in the last ten minutes: no need to ask GitHub again
+    Promise.all(FEEDS.map(([repo, base, kind]) => fetch('https://api.github.com/repos/' + repo + '/pulls?state=closed&base=' + base + '&sort=updated&direction=desc&per_page=20', { headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((prs) => prs.filter((p) => p.merged_at).map((p) => ({ at: p.merged_at, date: when(p.merged_at), by: (p.user && p.user.login) || '', title: p.title, body: clip(plain(p.body), 180), url: p.html_url, kind })))))
+      .then((lists) => {
+        const items = [].concat(...lists).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 15);
+        if (!items.length) return Promise.reject('empty');
+        draw(items); try { LS.setItem(KEY, JSON.stringify({ at: Date.now(), items })); } catch (e) {}
+      })
+      .catch(() => {
+        if (cached) return;                                                  // keep what this device saw last
+        fetch('news.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((j) => draw(Array.isArray(j) ? j : (j && j.items) || [])).catch(() => {});
+      });
+  })();
+  const bbar = el('div', null, login); bbar.id = 'tta-bbar';                 // the launcher's blue bottom bar the three buttons sit on
   const chg = pill('Change server', null, null, login, 'light');
   const dis = pill('Discord', 'discord', 'rgb(88,101,242)', login);
   const red = pill('Reddit', 'reddit', 'rgb(255,69,0)', login);
@@ -748,24 +785,45 @@
     return br;
   }
   let kbMode = false;
+  let barGeo = null;               // where the bottom bar's five buttons go (set by loginLayout, used by the Settings button's own layout)
+  // A physical keyboard (a desktop, an iPad with a Magic Keyboard) has no on-screen keyboard to make room for, so the sign-in stays where it is.
+  // A page cannot ask what is attached, so: a mouse or trackpad that can hover is the first sign; a real key press while the screen has not shrunk is
+  // the second; and a screen that does shrink under a focused field (a soft keyboard opened) switches the lift back on.
+  let hwKb = false; try { hwKb = matchMedia('(any-pointer: fine) and (any-hover: hover)').matches; } catch (e) {}
+  // An iPad is never lifted just because a field got focus: with a Magic Keyboard there is no on-screen keyboard (only a thin shortcut bar), so the
+  // lift waits for the screen to really shrink. A shift left behind when the keyboard goes away is undone (iOS sometimes leaves the page scrolled).
+  const isIPad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  let baseVH = 0;
+  const unstick = () => { const go = () => { if (!softKbUp()) { try { window.scrollTo(0, 0); const se = document.scrollingElement; if (se) se.scrollTop = 0; } catch (e) {} } }; go(); setTimeout(go, 120); setTimeout(go, 450); };
+  const vvH = () => (window.visualViewport ? visualViewport.height : window.innerHeight);
+  const softKbUp = () => baseVH > 0 && vvH() < baseVH * 0.85;
+  const noteBase = () => { const a = document.activeElement; if (!(a === uField || a === pField)) baseVH = Math.max(window.innerHeight, vvH()); };
+  noteBase(); window.addEventListener('resize', noteBase);
   function loginLayout() {
     const vv = window.visualViewport;
     const kb = kbMode && vv;
     const top = kb ? vv.offsetTop : 0;                  // the visible area above the keyboard starts here
-    const w = Math.min(W * 0.5, 380 * sc);
+    // wide screens: the title and sign-in move to the right-hand column and the news panel takes the left (the launcher's layout)
+    const wide = W >= 700 && W >= H * 1.25, nL = 14 + SAFE.l, nR = nL + (W - nL - 14 - SAFE.r) * 0.46, colL = wide ? nR + 14 : 0, colR = W - 14 - SAFE.r;
+    const cx = wide ? (colL + colR) / 2 : W / 2, colW = colR - colL;
+    if (login.style.display !== 'none') {
+      if (wide) { title.style.left = colL + 'px'; title.style.right = W - colR + 'px'; logo.style.left = cx + 'px'; }
+      else { title.style.left = ''; title.style.right = ''; logo.style.left = ''; }
+    }
+    const w = Math.min(wide ? colW * 0.7 : W * 0.5, 380 * sc);
     let y0 = kb ? top + 10 * sc : H * (haveArt ? 0.47 : 0.36);
     // (short screens, e.g. a phone browser with its toolbars: lift the fields, button and message so they end above the credit line,
     // shrink the logo to the room left over, and give up the credit line only when even that does not fit)
-    const legalH = 25 * sc, legalTop = H - legalH - Math.max(SAFE.b, 4);
-    const creditTop = legalTop - 14 * sc, stack = 208 * sc, minTop = Math.max(SAFE.t, 6) + 8;
-    let showCredit = true;
+    const bar0 = (H < 460 ? 32 : 46) * sc, barH = bar0 + Math.max(SAFE.b, 0), legalH = 25 * sc, legalTop = H - barH - legalH - 4;
+    const creditTop = legalTop, stack = 208 * sc, minTop = Math.max(SAFE.t, 6) + 8;
+    const showCredit = false;
     if (!kb) {
       let bottom = creditTop - 4;
-      if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
+      if (bottom - stack < minTop + 40 * sc) bottom = legalTop;
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
-        const plateMaxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        const plateMaxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
         if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
@@ -779,21 +837,21 @@
         else {
           fs *= 0.88;                                    // a little smaller: the plate was too big
           title.style.fontSize = fs + 'px';
-          const maxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const maxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
           const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
           for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
           Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
         }
       }
     }
-    const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
+    const panelW = wide ? colW : Math.min(W - 24, 700 * sc);
     // the labels and the fields sit side by side as one group, centred on the card (labels only when the card has room for both)
     const lblW = 118 * sc, showLbl = panelW - 40 * sc >= lblW + 10 * sc + 260 * sc;
-    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = W / 2 - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
-    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : W / 2) + 'px' }); });
+    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = cx - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
+    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : cx) + 'px' }); });
     uField.placeholder = showLbl ? '' : 'Toon name'; if (pField.placeholder === 'Password' || pField.placeholder === '') pField.placeholder = showLbl ? '' : 'Password';      // (the label says it; the 'Saved: just tap PLAY' note stays)
     [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
-    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: W / 2 + 'px' });
+    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: cx + 'px' });
     // the blue plate behind the title (or the logo picture)
     let br = (!kb && login.style.display !== 'none') ? titleRect() : null;
     if (br && br.width > 20 && br !== null && br.isTitle) {                  // the letters' spikes can reach below the line box: lift the title so the plate clears the card by a few pixels
@@ -803,29 +861,38 @@
     if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
     const bh = 52 * sc, bw = bh * 85 / 36;                          // (the launcher's PLAY picture is 85 x 36)
-    place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
-    place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card
+    place(playBtn, cx - bw / 2, y0 + 106 * sc, bw, bh);
+    place(forgot, cx + bw / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, cx + panelW / 2 - 10 * sc - (cx + bw / 2 + 6 * sc)), bh);      // inside the card
     hint.style.top = y0 + 160 * sc + 'px'; hint.style.fontSize = 17 * sc + 'px';
     lmsg.style.top = y0 + 184 * sc + 'px'; lmsg.style.fontSize = 17 * sc + 'px';
     credit.style.top = creditTop + 'px';
     legal.style.top = legalTop + 'px';
-    const pw = 126 * sc, ph = 30 * sc;
-    place(chg, W - pw - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8, pw, ph);
-    const lby = H - Math.max(SAFE.b, 4) - 22 * sc - 8 - 30 * sc, lbx = 14 + SAFE.l;
-    place(fb, lbx, lby - 76 * sc, 112 * sc, ph);
-    place(dis, lbx, lby - 38 * sc, 112 * sc, ph);
-    place(red, lbx, lby, 112 * sc, ph);
-    // (keep the hint and message clear of the Discord/Reddit buttons: a long message wraps instead of running under them)
-    const clear = lbx + 112 * sc + 12, side = (W - 2 * clear >= 300 ? Math.max(40, clear) : 40) + 'px';
-    [hint, lmsg].forEach((n) => { n.style.left = side; n.style.right = side; });
-    [credit, legal, chg, fb, dis, red].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
+    // the bottom bar: full width, three wide yellow buttons spread evenly across it (like the launcher's Report a Bug / Player's Guide / Homepage row)
+    const bph = bar0 - 12 * sc, gap = 10 * sc, avail = W - 2 * (14 + Math.max(SAFE.l, SAFE.r)), bpw = Math.min(170 * sc, (avail - 4 * gap) / 5), rowW = 5 * bpw + 4 * gap;
+    const rowX = (W - rowW) / 2, rowY = H - barH + (bar0 - bph) / 2;
+    Object.assign(bbar.style, { left: '0px', top: H - barH + 'px', width: W + 'px', height: barH + 'px' });
+    barGeo = { x: rowX, y: rowY, w: bpw, h: bph, gap };
+    [fb, dis, red, chg, null].forEach((b, i) => { if (b) place(b, rowX + i * (bpw + gap), rowY, bpw, bph); });
+    [hint, lmsg].forEach((n) => { n.style.left = (wide ? colL + 16 : 40) + 'px'; n.style.right = (wide ? W - colR + 16 : 40) + 'px'; });
+    // the news panel: the heading over a white frosted panel that runs down to the credit lines
+    const nHead = 40 * sc, nTop = Math.max(SAFE.t, 6) + 4, nBot = legalTop - 6;
+    const showNews = wide && !kb && nBot - (nTop + nHead) > 60;
+    newsHead.style.display = news.style.display = showNews ? '' : 'none';
+    if (showNews) { place(newsHead, nL + 14 * sc, nTop, nR - nL, nHead); newsHead.style.fontSize = 30 * sc + 'px'; newsHead.style.lineHeight = nHead + 'px'; place(news, nL, nTop + nHead, nR - nL, nBot - nTop - nHead); news.style.fontSize = 14 * sc + 'px'; }
+    [credit, legal, chg, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
     if (!showCredit) credit.style.visibility = 'hidden';
     logo.style.opacity = kb ? '0' : '';
     title.style.opacity = kb ? '0' : '';
   }
   layouts.push(loginLayout);
   if (window.visualViewport) {
-    visualViewport.addEventListener('resize', () => { if (kbMode) loginLayout(); });
+    visualViewport.addEventListener('resize', () => {
+      const a = document.activeElement, inField = a === uField || a === pField, up = softKbUp(), was = kbMode;
+      if (inField && up) { hwKb = false; kbMode = true; }                                        // the screen really shrank: a soft keyboard is up
+      else if (kbMode && !up && (inField ? (isIPad || hwKb) : true)) kbMode = false;           // it went away (or was only the thin shortcut bar)
+      if (kbMode || was) loginLayout();
+      if (!up) unstick();
+    });
     visualViewport.addEventListener('scroll', () => { if (kbMode) loginLayout(); });
   }
   function loginMessage(m, bad) { lmsg.textContent = m; lmsg.className = bad ? 'bad' : ''; lmsg.id = 'tta-msg'; }
@@ -870,9 +937,12 @@
   }
   [uField, pField].forEach((f) => {
     f.setAttribute('enterkeyhint', f === pField ? 'go' : 'next');
-    f.addEventListener('focus', () => { kbMode = true; loginLayout(); });
+    f.addEventListener('focus', () => { kbMode = !hwKb && !isIPad; loginLayout(); });
+    f.addEventListener('keydown', (e) => {            // a real key (not the Android soft keyboard's 229) while the screen has not shrunk: a physical keyboard
+      if (e.isTrusted && e.keyCode !== 229 && e.key !== 'Unidentified' && !softKbUp() && !hwKb) { hwKb = true; if (kbMode) { kbMode = false; loginLayout(); } }
+    });
     f.addEventListener('blur', () => setTimeout(() => {
-      if (document.activeElement !== uField && document.activeElement !== pField) { kbMode = false; loginLayout(); window.scrollTo(0, 0); }
+      if (document.activeElement !== uField && document.activeElement !== pField) { kbMode = false; loginLayout(); unstick(); }
     }, 80));
   });
   login.addEventListener('pointerdown', (e) => { if (e.target === login || e.target === credit || e.target === lmsg || e.target === hint) { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } });
@@ -1604,7 +1674,7 @@
   layouts.push(() => place(gearBtn, W / 2 + 46 * sc, Math.max(SAFE.t, 6), 30 * sc, 28 * sc));
   const dsp = pill('Settings', null, null, login, 'light');
   dsp.addEventListener('click', showSettings);
-  layouts.push(() => { const ph = 30 * sc; place(dsp, W - 126 * sc - 14 - SAFE.r, Math.max(SAFE.t, 6) + 8 + ph + 8, 126 * sc, ph); dsp.style.visibility = kbMode ? 'hidden' : ''; });
+  layouts.push(() => { if (barGeo) place(dsp, barGeo.x + 4 * (barGeo.w + barGeo.gap), barGeo.y, barGeo.w, barGeo.h); dsp.style.visibility = kbMode ? 'hidden' : ''; });
 
   // ------------------------------------------------------------------ typed chat: the game's own text box shows the text live;
   // this invisible input only brings up the keyboard and passes every keystroke to the game
