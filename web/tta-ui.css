@@ -230,3 +230,41 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-load #tta-bar i { background: linear-gradient(#fff08a, #ffd926 45%, #ffbf00 55%, #ffd400); border-radius: 999px; box-shadow: inset 0 -2px 3px rgba(150,90,0,.35); }
 #tta-load #tta-status { color: #1a3373; -webkit-text-stroke: 0; font-size: calc(30px * var(--sc)); }
 #tta-load #tta-detail { color: #1a3373; opacity: .8; text-shadow: none; }
+
+/* ---- the PC launcher's look, as exactly as CSS allows (colours, borders and shapes read from its own stylesheet and pictures) ---- */
+#tta-login, #tta-load { --lf: "Lucida Grande", "Segoe UI", Arial, Helvetica, sans-serif; }
+/* the frosted panel behind the fields (the launcher's picture has a see-through white panel) */
+#tta-panel { background: rgba(255,255,255,.62); border: calc(2px * var(--sc)) solid rgba(255,255,255,.78); border-radius: calc(14px * var(--sc));
+  box-shadow: 0 0 0 1px rgba(110,140,210,.35), 0 4px 14px rgba(30,60,140,.22); }
+/* title plate: its gradient, radius and shadow */
+#tta-badge { background: linear-gradient(180deg, #3381e8 0%, #1c55bd 100%); border: 0; border-radius: calc(22px * var(--sc));
+  box-shadow: 0 4px 0 rgba(10,40,120,.35), inset 0 0 0 2.5px rgba(255,255,255,.4); }
+/* labels, fields, links */
+.tta-lbl { font: 700 calc(15px * var(--sc) * 1.15) var(--lf); color: #000; text-align: right; }
+#tta-login .tta-field { font: 400 calc(15px * var(--sc) * 1.1) var(--lf); color: #111; text-align: left; padding: 0 calc(7px * var(--sc));
+  border: 1px solid #35589c; border-radius: 3px; background: rgba(255,255,255,.96); box-shadow: none; }
+#tta-login .tta-field::placeholder { color: #8a8a8a; font-weight: 400; }
+#tta-login .tta-link { font: 400 calc(13px * var(--sc) * 1.05) var(--lf); color: #1a14ff; text-decoration: underline; }
+#tta-msg { font-family: var(--lf); font-weight: 600; font-size: calc(13px * var(--sc) * 1.1) !important; color: #123a86; }
+/* PLAY: the launcher's own picture (red-orange with a yellow rim) */
+#tta-login .tta-btn { background: url(tta-play-U.png) center / 100% 100% no-repeat; border: 0; border-radius: 0; box-shadow: none; color: transparent; font-size: 0; text-shadow: none; opacity: 1; }
+#tta-login .tta-btn:hover { background-image: url(tta-play-R.png); }
+#tta-login .tta-btn:active { background-image: url(tta-play-D.png); transform: none; box-shadow: none; }
+#tta-login .tta-btn:disabled { background-image: url(tta-play-g.png); opacity: 1; }
+/* the yellow buttons (Report a Bug, Homepage...): pale yellow body, brighter yellow rim, bold blue text, a bluish drop shadow to the lower right */
+#tta-login .tta-pill, #tta-login .tta-pill.light { background: linear-gradient(180deg, #fff27d 0%, #fde855 45%, #fbe034 62%, #ffd800 100%) !important;
+  border: calc(3px * var(--sc)) solid #ffd800; color: #2078fd; font: 700 calc(13px * var(--sc) * 1.1) Arial, "Helvetica Neue", Helvetica, sans-serif;
+  border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.55), 2px 3px 0 rgba(60,90,160,.38); }
+#tta-login .tta-pill:active { transform: translate(1px, 2px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.55); }
+#tta-login .tta-pill img { filter: brightness(0) saturate(100%) invert(31%) sepia(98%) saturate(2500%) hue-rotate(207deg) brightness(101%); }
+/* loading screens: the launcher's install screen: no card, a slim grey track with a blue glossy fill, thin white words */
+#tta-lcard { display: none !important; }
+#tta-load #tta-bar { height: calc(12px * var(--sc)); min-height: 10px; border-radius: 999px; background: linear-gradient(180deg, #d8dfe8 0%, #f3f6fa 100%);
+  border: 1px solid #6e85a6; box-shadow: inset 0 1px 2px rgba(0,0,0,.35); }
+#tta-load #tta-bar i { background: linear-gradient(180deg, #74b9ff 0%, #2a7ae2 50%, #1d5ec4 100%); border-radius: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,.55); transition: width .15s ease-out; }
+#tta-load #tta-status { color: #fff; font: 400 calc(13px * var(--sc) * 1.15) var(--lf); -webkit-text-stroke: 0; text-shadow: 0 1px 2px rgba(0,0,0,.9); white-space: nowrap; }
+#tta-load #tta-detail { color: #d6e8ff; opacity: 1; font: 400 calc(11px * var(--sc) * 1.15) var(--lf); text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+/* the in-game fake bar: the same blue bar */
+#tta-lbar { background: linear-gradient(180deg, #d8dfe8 0%, #f3f6fa 100%); box-shadow: none; border: 1px solid #6e85a6; border-radius: 999px; }
+#tta-lbar i { background: linear-gradient(180deg, #74b9ff 0%, #2a7ae2 50%, #1d5ec4 100%); }
+#tta-hint { font-family: var(--lf, "Lucida Grande", "Segoe UI", Arial, sans-serif) !important; font-weight: 600 !important; font-size: calc(13px * var(--sc) * 1.1) !important; color: #123a86 !important; }

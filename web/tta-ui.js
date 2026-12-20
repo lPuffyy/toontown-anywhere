@@ -305,9 +305,9 @@
   const errBox = el('div', null, load); errBox.id = 'tta-error'; errBox.style.display = 'none';
   const errBtn = el('button', 'tta-pill light on', load); errBtn.textContent = 'Change server'; errBtn.style.display = 'none';
   layouts.push(() => {
-    const bw = Math.min(W * 0.6, 640);
-    Object.assign(bar.style, { width: bw + 'px', top: H * 0.68 - 29 + 'px' });
-    status.style.top = H * 0.68 + 30 + 'px'; setTimeout(loadDecor, 0);
+    const bw = Math.min(W * 0.42, 480 * sc);                         // (the PC launcher: a slim bar, a little under the middle of the picture)
+    Object.assign(bar.style, { width: bw + 'px', top: H * 0.74 + 'px' });
+    status.style.top = H * 0.74 + 24 * sc + 'px'; setTimeout(loadDecor, 0);
     detail.style.top = H * 0.68 + 30 + 34 * sc * 1.45 + 10 * sc + 'px';      // under the (outlined, larger) status line, whatever the screen size
     Object.assign(errBtn.style, { left: (W - 170) / 2 + 'px', top: H - 64 + 'px', width: '170px', height: '40px', fontSize: '16px' });
   });
@@ -315,17 +315,15 @@
   function loadDecor() {
     if (load.style.display === 'none') return;
     try { badge.id; } catch (e) { return; }                          // (the plate is made further down: too early to draw)
-    const barOn = bar.style.display !== 'none', barTop = parseFloat(bar.style.top) || H * 0.68 - 29;
-    const sTop = barOn ? barTop + (bar.offsetHeight || 20 * sc) + 10 * sc : (parseFloat(status.style.top) || H * 0.68 + 30);
+    const barOn = bar.style.display !== 'none', barTop = parseFloat(bar.style.top) || H * 0.74;
+    const sTop = barOn ? barTop + (bar.offsetHeight || 14 * sc) + 8 * sc : (parseFloat(status.style.top) || H * 0.68 + 30);
     status.style.top = sTop + 'px';                                  // words sit right under the bar, inside the card
     const sBot = sTop + (status.offsetHeight || 40 * sc);
     if (detail.textContent) detail.style.top = (sBot + 2 * sc) + 'px';
     const dBot = detail.textContent ? sBot + 2 * sc + (detail.offsetHeight || 20 * sc) : sBot;
     const top = (barOn ? barTop : sTop) - 20 * sc, cw = Math.min(W - 24, Math.max(Math.min(W * 0.6, 640) + 80 * sc, 420 * sc));
     Object.assign(lcard.style, { width: cw + 'px', top: top + 'px', height: Math.max(40 * sc, dBot + 14 * sc - top) + 'px' });
-    const br = titleRect();
-    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
-    else badge.style.display = 'none';
+    badge.style.display = 'none'; title.style.visibility = 'hidden'; logo.style.visibility = 'hidden';      // the launcher's install screen shows no title either
   }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
@@ -650,7 +648,7 @@
   const syncDecor = () => {
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
     loginImg.style.display = (lo || ld) ? '' : 'none';
-    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor();
+    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor(); else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
   };
   new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
@@ -665,6 +663,7 @@
   // (the new-player hint stays up on its own line; sign-in errors and progress go on the line below it instead of replacing it)
   const hint = el('div', null, login, { position: 'absolute', left: '40px', right: '40px', textAlign: 'center', fontWeight: '700', color: '#1a408c' });
   hint.textContent = 'New here? Pick a name and password and tap PLAY!';
+  hint.id = 'tta-hint';
   const lmsg = el('div', null, login); lmsg.id = 'tta-msg';
   const credit = el('div', null, login); credit.id = 'tta-credit';
   credit.textContent = 'Official client for Toontown: Anywhere';
@@ -748,7 +747,7 @@
     }
     if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
     else badge.style.display = 'none';
-    const bw = 220 * sc, bh = 48 * sc;
+    const bh = 52 * sc, bw = bh * 85 / 36;                          // (the launcher's PLAY picture is 85 x 36)
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
     place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card
     hint.style.top = y0 + 160 * sc + 'px'; hint.style.fontSize = 17 * sc + 'px';
