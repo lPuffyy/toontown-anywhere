@@ -295,3 +295,5 @@ html, body { position: fixed; width: 100%; height: 100%; overflow: hidden; }
 #tta-news .nd { font-size: .8em; color: #5a74b0; font-weight: 700; letter-spacing: .03em; }
 #tta-news .nt { font-weight: 700; font-size: 1.1em; color: #123a86; margin: .15em 0 .2em; }
 #tta-news .nb { line-height: 1.35; }
+#tta-news a { color: inherit; text-decoration: none; }
+#tta-news a:hover { text-decoration: underline; }

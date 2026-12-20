@@ -725,16 +725,41 @@
   // Toontown Infinite's licence asks that the attribution can be found through normal use of the game: it stays on the sign-in screen at all times
   const legal = el('div', null, login); legal.id = 'tta-legal';
   legal.innerHTML = 'Built on <a href="https://github.com/open-toontown/open-toontown" target="_blank" rel="noopener">Open Toontown</a><br>Based on Toontown Infinite &mdash; <a href="https://github.com/TT-Infinite-Archive/source" target="_blank" rel="noopener">https://github.com/TT-Infinite-Archive/source</a>';
-  // Game News: the launcher's news panel, down the left of the sign-in on wide screens. The words come from news.json beside the page (edit that file to post news).
+  // Game News: the launcher's news panel, down the left of the sign-in on wide screens. It shows the same feed as the Discord commit channel:
+  // the pull requests merged into the live branches of the game and the website (the newest 15), read from GitHub. If GitHub cannot be reached
+  // (or has rationed this network), the last copy this device saw is used, then news.json beside the page.
   const newsHead = el('div', null, login); newsHead.id = 'tta-newshead'; newsHead.textContent = 'Game News';
   const news = el('div', null, login); news.id = 'tta-news';
   (function loadNews() {
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const when = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); };
+    const plain = (t) => String(t || '').split('\n').filter((l) => !/generated with|co-authored-by/i.test(l)).join(' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[#*`>_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const clip = (t, n) => (t.length <= n ? t : t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…');
     const draw = (items) => {
-      news.innerHTML = items.length ? items.map((n) => '<div class="ni">' + (n.date ? '<div class="nd">' + esc(n.date) + '</div>' : '') + '<div class="nt">' + esc(n.title) + '</div>' + (n.body ? '<div class="nb">' + esc(n.body) + '</div>' : '') + '</div>').join('') : '<div class="ni nb">No news right now. Check back soon!</div>';
+      news.innerHTML = items.length ? items.map((n) => '<div class="ni">' + (n.date ? '<div class="nd">' + esc(n.date) + (n.by ? ' · ' + esc(n.by) : '') + '</div>' : '') +
+        '<div class="nt">' + (n.url ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.title) + '</a>' : esc(n.title)) + '</div>' + (n.body ? '<div class="nb">' + esc(n.body) + '</div>' : '') + '</div>').join('')
+        : '<div class="ni nb">No news right now. Check back soon!</div>';
     };
+    const FEEDS = [['lPuffyy/open-toontown-anywhere', 'anywhere', 'game'], ['lPuffyy/toontown-anywhere', 'main', 'website']];
+    const KEY = 'tta_news_v1';
+    const fromCache = () => { try { const c = JSON.parse(LS.getItem(KEY) || 'null'); return c && Array.isArray(c.items) ? c : null; } catch (e) { return null; } };
     draw([]);
-    fetch('news.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((j) => draw(Array.isArray(j) ? j : (j && j.items) || [])).catch(() => {});
+    const cached = fromCache();
+    if (cached) draw(cached.items);
+    if (cached && Date.now() - cached.at < 600000) return;                 // seen in the last ten minutes: no need to ask GitHub again
+    Promise.all(FEEDS.map(([repo, base, kind]) => fetch('https://api.github.com/repos/' + repo + '/pulls?state=closed&base=' + base + '&sort=updated&direction=desc&per_page=20', { headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => r.ok ? r.json() : Promise.reject(r.status))
+      .then((prs) => prs.filter((p) => p.merged_at).map((p) => ({ at: p.merged_at, date: when(p.merged_at), by: (p.user && p.user.login) || '', title: p.title, body: clip(plain(p.body), 180), url: p.html_url, kind })))))
+      .then((lists) => {
+        const items = [].concat(...lists).sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 15);
+        if (!items.length) return Promise.reject('empty');
+        draw(items); try { LS.setItem(KEY, JSON.stringify({ at: Date.now(), items })); } catch (e) {}
+      })
+      .catch(() => {
+        if (cached) return;                                                  // keep what this device saw last
+        fetch('news.json?t=' + Math.floor(Date.now() / 600000), { cache: 'no-cache' }).then((r) => r.ok ? r.json() : Promise.reject(r.status)).then((j) => draw(Array.isArray(j) ? j : (j && j.items) || [])).catch(() => {});
+      });
   })();
   const bbar = el('div', null, login); bbar.id = 'tta-bbar';                 // the launcher's blue bottom bar the three buttons sit on
   const chg = pill('Change server', null, null, login, 'light');
