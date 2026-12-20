@@ -484,6 +484,17 @@
     FSr.writeFile(path, data);
     MEM.fsFiles++; MEM.fsBytes += data.length;
   }
+  const STORE = 0, DEFLATE = 8;      // zip compression methods
+  const DATA_DESCRIPTOR = 8;         // zip flag bit 3: sizes written after the data, not in the local header
+  const DESCRIPTOR_LENGTH = 16;      // signature, crc-32, compressed size, uncompressed size
+  const MAX_FILE_SIZE = 32 << 20;    // data descriptor search limit (the largest game file is 3.6 MB)
+  async function decompress(data) {
+    let decompressor;
+    try { decompressor = new DecompressionStream('deflate-raw'); }
+    catch (e) { throw new Error('unsupported pack format'); }      // missing in older browsers, such as iOS Safari before 16.4 and Chrome before 103
+    try { return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(decompressor)).arrayBuffer()); }
+    catch (e) { throw new Error('damaged pack'); }
+  }
   async function streamUnzip(body, onBytes, onEntry, tap) {
     const reader = body.getReader();
     let buf = new Uint8Array(1 << 20), len = 0, pos = 0, shifted = 0;      // (shifted: bytes of the zip dropped from the front of buf so far, so shifted + pos is the place in the zip)
@@ -502,20 +513,41 @@
       }
       return true;
     }
+    async function describedSize() {         // flag bit 3: compressed size, the offset of the first data descriptor that records it, or -1 if none within MAX_FILE_SIZE
+      for (let at = 0; at <= MAX_FILE_SIZE; at++) {
+        if (len - pos < at + DESCRIPTOR_LENGTH && !(await fill(at + DESCRIPTOR_LENGTH))) throw new Error('pack ended early');
+        const p = pos + at;
+        if (buf[p] !== 0x50) {
+          const next = buf.subarray(0, len).indexOf(0x50, p + 1);
+          at = (next < 0 ? len : next) - pos - 1;
+          continue;
+        }
+        const dv = new DataView(buf.buffer, buf.byteOffset + p, DESCRIPTOR_LENGTH);
+        if (dv.getUint32(0, true) === 0x08074b50 && dv.getUint32(8, true) === at) return at;
+      }
+      return -1;
+    }
     const dec = new TextDecoder();
     for (;;) {
       if (!(await fill(30))) break;
       const dv = new DataView(buf.buffer, buf.byteOffset + pos, 30);
       if (dv.getUint32(0, true) !== 0x04034b50) break;                       // central directory: done
       const flags = dv.getUint16(6, true), method = dv.getUint16(8, true);
-      const csize = dv.getUint32(18, true), nlen = dv.getUint16(26, true), elen = dv.getUint16(28, true);
-      if ((flags & 8) || method !== 0) throw new Error('unsupported pack format');
+      let csize = dv.getUint32(18, true);
+      const nlen = dv.getUint16(26, true), elen = dv.getUint16(28, true);
+      if (method !== STORE && method !== DEFLATE) throw new Error('unsupported pack format');
       if (!(await fill(30 + nlen + elen))) throw new Error('pack ended early');
       const name = dec.decode(buf.subarray(pos + 30, pos + 30 + nlen));
       pos += 30 + nlen + elen;
+      const described = (flags & DATA_DESCRIPTOR) !== 0;
+      if (described) csize = await describedSize();
+      if (csize < 0) throw new Error('unsupported pack format');
       if (!(await fill(csize))) throw new Error('pack ended early');
-      if (!name.endsWith('/')) onEntry(name, buf.subarray(pos, pos + csize), shifted + pos);
-      pos += csize;
+      if (!name.endsWith('/')) {
+        if (method === STORE) onEntry(name, buf.subarray(pos, pos + csize), shifted + pos);
+        else onEntry(name, await decompress(buf.subarray(pos, pos + csize)), null);   // no offset: the saved pack holds this entry compressed
+      }
+      pos += csize + (described ? DESCRIPTOR_LENGTH : 0);
     }
     try { await reader.cancel(); } catch (e) { /* ignore */ }
   }
@@ -583,7 +615,7 @@
       const source = fresh ? 'network' : (blob ? 'indexeddb' : 'cache-api');
       await streamUnzip(body, (n) => { got += n; upd(fromNet); }, (path, data, off) => {
         const dest = path.startsWith('_code/') ? ASSETS + path.slice(6) : ASSETS + 'resources/' + path;
-        if (LOWMEM && data.length > LAZY_MIN && /\/audio\/[^]*\.ogg$/.test(path) && !path.startsWith('_code/')) {
+        if (LOWMEM && off !== null && data.length > LAZY_MIN && /\/audio\/[^]*\.ogg$/.test(path) && !path.startsWith('_code/')) {
           lazy.set(dest, { key, off, size: data.length });
           let stub = data.slice();
           if (data.length > STUB_HEAD + STUB_TAIL) { stub = new Uint8Array(STUB_HEAD + STUB_TAIL); stub.set(data.subarray(0, STUB_HEAD), 0); stub.set(data.subarray(data.length - STUB_TAIL), STUB_HEAD); }
@@ -591,8 +623,8 @@
           MEM.stubs++; MEM.savedBytes += data.length - stub.length;
           return;
         }
-        if (LAZYFS && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
-        fsWrite(dest, data.slice());
+        if (LAZYFS && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
+        fsWrite(dest, off === null ? data : data.slice());      // (a decompressed file is already a copy)
       }, chunks ? (v) => chunks.push(v) : null);
       if (putP) await putP;
       if (chunks) { try { await idb.put(key, new Blob(chunks, { type: 'application/zip' })); } catch (e) { console.warn('could not save ' + name, e); } chunks = null; }
