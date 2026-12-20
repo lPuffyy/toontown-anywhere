@@ -1334,6 +1334,26 @@
     const done = el('button', 'act done', card); done.textContent = 'Done';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
+  // ---- the in-game loading bar. The game's own bar is drawn by the game, but while it loads it never gives the browser a moment to show the picture, so
+  // the bar looks stuck. This one is plain page CSS: the browser keeps animating a transform even while the game is busy, so it keeps moving. It is an
+  // estimate (it eases toward the end and finishes when the game says it is done), not real progress.
+  const lbar = el('div', null, root); lbar.id = 'tta-lbar'; lbar.style.display = 'none';
+  const lbarFill = el('i', null, lbar);
+  let lbarTimer = 0;
+  layouts.push(() => {                                    // sits over the game's own bar: that bar is 0.95 of the screen height wide, 0.035 tall, centred 0.92 of the way down
+    const bw = Math.min(W * 0.92, H * 0.95), bh = Math.max(10, H * 0.035);
+    Object.assign(lbar.style, { width: bw + 'px', height: bh + 'px', top: H * 0.92 - bh / 2 + 'px', borderRadius: bh / 2 + 'px' });
+  });
+  T.loadBar = function (on) {
+    clearTimeout(lbarTimer);
+    if (on) {
+      lbar.classList.remove('done'); lbarFill.style.animation = 'none'; void lbarFill.offsetWidth; lbarFill.style.animation = '';
+      lbar.style.display = ''; lbar.classList.add('run');
+    } else if (lbar.style.display !== 'none') {
+      lbar.classList.remove('run'); lbar.classList.add('done');                                   // jump to full, then go away
+      lbarTimer = setTimeout(() => { lbar.style.display = 'none'; lbar.classList.remove('done'); }, 350);
+    }
+  };
   // ---- the sticker book's Device page: the game draws the rows, the page keeps the values and does what a choice does
   T.devRows = function () {
     const out = [];
