@@ -670,7 +670,9 @@
       if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
-        const lt = Math.max(H * 0.04, 10) + 12 * sc, lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
+        const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
+        const plateMaxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
       }
@@ -680,7 +682,14 @@
         let fs = parseFloat(title.style.fontSize) || 56 * sc;
         if (fs * 1.2 > room) fs = room / 1.2;
         if (fs < 14) title.style.visibility = 'hidden';
-        else Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
+        else {
+          fs *= 0.88;                                    // a little smaller: the plate was too big
+          title.style.fontSize = fs + 'px';
+          const maxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
+          for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
+          Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
+        }
       }
     }
     const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
