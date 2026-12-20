@@ -297,6 +297,16 @@
   // ------------------------------------------------------------------ loading screen
   const load = el('div', null, root);
   load.id = 'tta-load';
+  const lcard = el('div', null, load); lcard.id = 'tta-lcard';                // the card the bar and the words sit on (under them)
+  // the launcher's install movie, between the title plate and the bar (it loads and plays only while a loading screen shows; silent until the player taps Sound)
+  const vid = el('video', null, load); vid.id = 'tta-lvid'; vid.muted = true; vid.loop = true; vid.playsInline = true; vid.preload = 'none'; vid.setAttribute('playsinline', ''); vid.setAttribute('muted', ''); vid.style.display = 'none';
+  const vsnd = el('button', null, load); vsnd.id = 'tta-vsnd'; vsnd.textContent = 'Sound: off'; vsnd.style.display = 'none';
+  vsnd.addEventListener('click', () => { vid.muted = !vid.muted; if (!vid.muted) { vid.volume = 0.7; vid.play().catch(() => {}); } vsnd.textContent = vid.muted ? 'Sound: off' : 'Sound: on'; });
+  let vidBad = false; vid.addEventListener('error', () => { vidBad = true; vid.style.display = 'none'; vsnd.style.display = 'none'; });
+  function vidRun(on) {
+    if (vidBad) return;
+    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4?v=2'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) vid.pause();
+  }
   const bar = el('div', null, load); bar.id = 'tta-bar'; const barFill = el('i', null, bar);
   const status = el('div', null, load); status.id = 'tta-status';
   const detail = el('div', null, load); detail.id = 'tta-detail';
@@ -304,17 +314,45 @@
   const errBox = el('div', null, load); errBox.id = 'tta-error'; errBox.style.display = 'none';
   const errBtn = el('button', 'tta-pill light on', load); errBtn.textContent = 'Change server'; errBtn.style.display = 'none';
   layouts.push(() => {
-    const bw = Math.min(W * 0.6, 640);
-    Object.assign(bar.style, { width: bw + 'px', top: H * 0.68 - 29 + 'px' });
-    status.style.top = H * 0.68 + 30 + 'px';
+    const bw = Math.min(W * 0.42, 480 * sc);                         // (the PC launcher: a slim bar, a little under the middle of the picture)
+    Object.assign(bar.style, { width: bw + 'px', top: H * 0.74 + 'px' });
+    status.style.top = H * 0.74 + 24 * sc + 'px'; setTimeout(loadDecor, 0);
     detail.style.top = H * 0.68 + 30 + 34 * sc * 1.45 + 10 * sc + 'px';      // under the (outlined, larger) status line, whatever the screen size
     Object.assign(errBtn.style, { left: (W - 170) / 2 + 'px', top: H - 64 + 'px', width: '170px', height: '40px', fontSize: '16px' });
   });
+  // the loading screens look like the sign-in: the street picture, the blue title plate, and one card holding the bar and the words
+  function loadDecor() {
+    if (load.style.display === 'none') return;
+    try { badge.id; } catch (e) { return; }                          // (the plate is made further down: too early to draw)
+    const barOn = bar.style.display !== 'none', movie = !vidBad;
+    let barTop = parseFloat(bar.style.top) || H * 0.74;
+    if (movie) {
+      // the movie fills the screen (whole picture, black bars at the sides); only the bar and the words sit on top of it, low down like the launcher
+      const k = Math.min(W / 750, H / 422), vh = 422 * k, vTop = (H - vh) / 2;
+      Object.assign(vid.style, { display: 'block', left: '0px', top: '0px', width: W + 'px', height: H + 'px' });
+      const bh = bar.offsetHeight || 14 * sc, stH = status.offsetHeight || 24 * sc, dtH = detail.textContent ? (detail.offsetHeight || 18 * sc) : 0;
+      barTop = Math.min(vTop + vh * 0.88, H - Math.max(SAFE.b, 6) - 8 - (barOn ? bh + 8 * sc : 0) - stH - dtH - 2 * sc);
+      if (barOn) bar.style.top = barTop + 'px';
+      Object.assign(vsnd.style, { display: '', left: W - Math.max(SAFE.r, 8) - 10 - vsnd.offsetWidth + 'px', top: Math.max(SAFE.t, 6) + 8 + 'px' });
+      badge.style.display = 'none'; title.style.visibility = 'hidden'; logo.style.visibility = 'hidden';
+      load.classList.add('movie');                                    // (no spinning wheel over the movie: see the style sheet)
+    } else {
+      load.classList.remove('movie');
+      vid.style.display = 'none'; vsnd.style.display = 'none';
+      const br = titleRect();                                         // no movie: the blue title plate, as on the sign-in screen
+      if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
+      else badge.style.display = 'none';
+    }
+    const sTop = barOn ? barTop + (bar.offsetHeight || 14 * sc) + 8 * sc : (movie ? barTop : (parseFloat(status.style.top) || H * 0.68 + 30));
+    status.style.top = sTop + 'px';                                  // the words sit right under the bar
+    if (detail.textContent) detail.style.top = (sTop + (status.offsetHeight || 24 * sc) + 2 * sc) + 'px';
+  }
   function setStatus(msg, det, frac) {
     status.textContent = msg || ''; detail.textContent = det || '';
     if (frac != null) { bar.style.display = ''; barFill.style.width = Math.max(0, Math.min(1, frac)) * 100 + '%'; }
+    loadDecor();
   }
-  function showLoad(on) { load.style.display = on ? '' : 'none'; }
+  function showLoad(on) { load.style.display = on ? '' : 'none'; if (on) loadDecor(); }
   function showError(msg) {
     spin.style.display = 'none'; status.textContent = 'Something went wrong';
     errBox.textContent = msg; errBox.style.display = ''; errBtn.style.display = '';
@@ -659,13 +697,28 @@
   // ------------------------------------------------------------------ the sign-in screen (same layout as the app)
   const login = el('div', null, root);
   login.id = 'tta-login'; login.style.display = 'none';
+  // a street picture behind the sign-in screen only (shown while the sign-in is up)
+  const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=6'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
+  const syncDecor = () => {
+    const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
+    loginImg.style.display = (lo || ld) ? '' : 'none';
+    vidRun(ld);
+    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) loadDecor(); else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
+  };
+  new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
+  syncDecor();                                                       // (the first screen is already showing)
+  const badge = el('div', null, root); badge.id = 'tta-badge'; root.insertBefore(badge, title);      // the blue plate behind the title or logo (under it)
+  const panel = el('div', null, login); panel.id = 'tta-panel';              // the card the fields, PLAY and the hint sit on (drawn first, so it is underneath)
   const uField = field('Toon name', false, login, 'username', 'username');
   const pField = field('Password', true, login, 'password', 'current-password');
+  const lblU = el('div', 'tta-lbl', login), lblP = el('div', 'tta-lbl', login); lblU.textContent = 'Toon name:'; lblP.textContent = 'Password:';
   const playBtn = el('button', 'tta-btn on', login); playBtn.textContent = 'PLAY!';
   const forgot = el('button', 'tta-link on', login); forgot.textContent = 'Forgot password?';
   // (the new-player hint stays up on its own line; sign-in errors and progress go on the line below it instead of replacing it)
   const hint = el('div', null, login, { position: 'absolute', left: '40px', right: '40px', textAlign: 'center', fontWeight: '700', color: '#1a408c' });
   hint.textContent = 'New here? Pick a name and password and tap PLAY!';
+  hint.id = 'tta-hint';
   const lmsg = el('div', null, login); lmsg.id = 'tta-msg';
   const credit = el('div', null, login); credit.id = 'tta-credit';
   credit.textContent = 'Official client for Toontown: Anywhere';
@@ -679,6 +732,21 @@
   dis.addEventListener('click', () => window.open('https://discord.gg/f7YYstu7dA', '_blank', 'noopener'));
   red.addEventListener('click', () => window.open('https://www.reddit.com/r/ToontownAnywhere/s/p7FFnl9jGJ', '_blank', 'noopener'));
   fb.addEventListener('click', () => window.open('https://www.facebook.com/share/g/1MBDDxGoxi/?mibextid=wwXIfr', '_blank', 'noopener'));
+  // where the title (or the logo picture) is drawn, fitted to the letters themselves: the blue plate goes behind it
+  function titleRect() {
+    let br = null;
+    if (haveArt && logo.naturalWidth && logo.style.visibility !== 'hidden') br = logo.getBoundingClientRect();
+    else if (title.style.display !== 'none' && title.style.visibility !== 'hidden') {
+      const rg = document.createRange(); rg.selectNodeContents(title); br = rg.getBoundingClientRect();
+      try {                                           // fit the plate to the letters themselves (the line box this font gives has more room above the capitals than below)
+        const cs = getComputedStyle(title), cx = document.createElement('canvas').getContext('2d');
+        cx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const m = cx.measureText(title.firstChild.textContent || ''), pad = 3 * sc;      // (3: the letters' outline and shadow)
+        if (m.actualBoundingBoxAscent > 0 && m.fontBoundingBoxAscent > 0) br = { isTitle: true, domTop: title.getBoundingClientRect().top, left: br.left, width: br.width, top: br.top + (m.fontBoundingBoxAscent - m.actualBoundingBoxAscent) - pad, height: m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad };
+      } catch (e) { /* keep the line box */ }
+    }
+    return br;
+  }
   let kbMode = false;
   function loginLayout() {
     const vv = window.visualViewport;
@@ -696,23 +764,47 @@
       if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
-        const lt = Math.max(H * 0.04, 10), lh = Math.min(H * 0.40, 200 * sc, y0 - 6 - lt);
+        const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
+        const plateMaxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
       }
       if (title.style.display !== 'none' && login.style.display !== 'none') {
         // the text title (shown until the logo picture loads) sits above the fields too: up and smaller on a short screen
-        const tt = Math.max(minTop, H * 0.04), room = y0 - 8 - tt;
+        const tt = Math.max(minTop, H * 0.04) + 12 * sc, room = y0 - 18 * sc - 6 - 12 * sc - tt;
         let fs = parseFloat(title.style.fontSize) || 56 * sc;
         if (fs * 1.2 > room) fs = room / 1.2;
         if (fs < 14) title.style.visibility = 'hidden';
-        else Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 8 - fs * 1.2) + 'px' });
+        else {
+          fs *= 0.88;                                    // a little smaller: the plate was too big
+          title.style.fontSize = fs + 'px';
+          const maxW = 2 * (W - 126 * sc - 14 - SAFE.r - 8 - W / 2) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
+          for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
+          Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
+        }
       }
     }
-    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: w + 'px', top: y0 + i * 52 * sc + 'px', left: W / 2 + 'px' }); });
-    const bw = 220 * sc, bh = 48 * sc;
+    const pclear = 14 + SAFE.l + 112 * sc + 12, panelW = W - 2 * pclear >= 300 ? Math.min(W - 2 * (pclear - 8), 700 * sc) : W - 24;      // the card stops short of the social buttons
+    // the labels and the fields sit side by side as one group, centred on the card (labels only when the card has room for both)
+    const lblW = 118 * sc, showLbl = panelW - 40 * sc >= lblW + 10 * sc + 260 * sc;
+    const wf = showLbl ? Math.min(w, panelW - 40 * sc - lblW - 10 * sc) : w, gl = W / 2 - (showLbl ? lblW + 10 * sc + wf : wf) / 2;
+    [uField, pField].forEach((f, i) => { Object.assign(f.style, { width: wf + 'px', top: y0 + i * 52 * sc + 'px', left: (showLbl ? gl + lblW + 10 * sc + wf / 2 : W / 2) + 'px' }); });
+    uField.placeholder = showLbl ? '' : 'Toon name'; if (pField.placeholder === 'Password' || pField.placeholder === '') pField.placeholder = showLbl ? '' : 'Password';      // (the label says it; the 'Saved: just tap PLAY' note stays)
+    [lblU, lblP].forEach((l, i) => { l.style.display = showLbl ? '' : 'none'; Object.assign(l.style, { left: gl + 'px', width: lblW + 'px', top: y0 + i * 52 * sc + 'px', height: 44 * sc + 'px', lineHeight: 44 * sc + 'px', fontSize: 19 * sc + 'px' }); });
+    Object.assign(panel.style, { width: panelW + 'px', top: y0 - 18 * sc + 'px', height: 224 * sc + 'px', left: W / 2 + 'px' });
+    // the blue plate behind the title (or the logo picture)
+    let br = (!kb && login.style.display !== 'none') ? titleRect() : null;
+    if (br && br.width > 20 && br !== null && br.isTitle) {                  // the letters' spikes can reach below the line box: lift the title so the plate clears the card by a few pixels
+      const over = (br.top - 14 * sc + br.height + 28 * sc) - (y0 - 18 * sc - 5), room = br.top - 14 * sc - Math.max(SAFE.t, 4);
+      if (over > 0) { const lift = Math.min(over, Math.max(0, room)); title.style.top = (br.domTop - lift) + 'px'; br.top -= lift; }
+    }
+    if (br && br.width > 20) Object.assign(badge.style, { display: 'block', left: br.left - 26 * sc + 'px', top: br.top - 14 * sc + 'px', width: br.width + 52 * sc + 'px', height: br.height + 28 * sc + 'px' });
+    else badge.style.display = 'none';
+    const bh = 52 * sc, bw = bh * 85 / 36;                          // (the launcher's PLAY picture is 85 x 36)
     place(playBtn, (W - bw) / 2, y0 + 106 * sc, bw, bh);
-    place(forgot, (W + bw) / 2 + 10 * sc, y0 + 106 * sc, 150 * sc, bh);
+    place(forgot, (W + bw) / 2 + 6 * sc, y0 + 106 * sc, Math.max(110 * sc, W / 2 + panelW / 2 - 10 * sc - ((W + bw) / 2 + 6 * sc)), bh);      // inside the card
     hint.style.top = y0 + 160 * sc + 'px'; hint.style.fontSize = 17 * sc + 'px';
     lmsg.style.top = y0 + 184 * sc + 'px'; lmsg.style.fontSize = 17 * sc + 'px';
     credit.style.top = creditTop + 'px';
@@ -1366,6 +1458,26 @@
     const done = el('button', 'act done', card); done.textContent = 'Done';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
+  // ---- the in-game loading bar. The game's own bar is drawn by the game, but while it loads it never gives the browser a moment to show the picture, so
+  // the bar looks stuck. This one is plain page CSS: the browser keeps animating a transform even while the game is busy, so it keeps moving. It is an
+  // estimate (it eases toward the end and finishes when the game says it is done), not real progress.
+  const lbar = el('div', null, root); lbar.id = 'tta-lbar'; lbar.style.display = 'none';
+  const lbarFill = el('i', null, lbar);
+  let lbarTimer = 0;
+  layouts.push(() => {                                    // sits over the game's own bar: that bar is 0.95 of the screen height wide, 0.035 tall, centred 0.92 of the way down
+    const bw = Math.min(W * 0.92, H * 0.95), bh = Math.max(10, H * 0.035);
+    Object.assign(lbar.style, { width: bw + 'px', height: bh + 'px', top: H * 0.92 - bh / 2 + 'px', borderRadius: bh / 2 + 'px' });
+  });
+  T.loadBar = function (on) {
+    clearTimeout(lbarTimer);
+    if (on) {
+      lbar.classList.remove('done'); lbarFill.style.animation = 'none'; void lbarFill.offsetWidth; lbarFill.style.animation = '';
+      lbar.style.display = ''; lbar.classList.add('run');
+    } else if (lbar.style.display !== 'none') {
+      lbar.classList.remove('run'); lbar.classList.add('done');                                   // jump to full, then go away
+      lbarTimer = setTimeout(() => { lbar.style.display = 'none'; lbar.classList.remove('done'); }, 350);
+    }
+  };
   // ---- the sticker book's Device page: the game draws the rows, the page keeps the values and does what a choice does
   T.devRows = function () {
     const out = [];
