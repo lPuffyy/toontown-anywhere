@@ -721,7 +721,7 @@
   hint.id = 'tta-hint';
   const lmsg = el('div', null, login); lmsg.id = 'tta-msg';
   const credit = el('div', null, login); credit.id = 'tta-credit';
-  credit.textContent = 'Official client for Toontown: Anywhere';
+  credit.textContent = 'Official client for Toontown: Anywhere'; credit.style.display = 'none';      // (dropped to leave room for the bottom bar; the attribution line below stays)
   // Toontown Infinite's licence asks that the attribution can be found through normal use of the game: it stays on the sign-in screen at all times
   const legal = el('div', null, login); legal.id = 'tta-legal';
   legal.innerHTML = 'Built on <a href="https://github.com/open-toontown/open-toontown" target="_blank" rel="noopener">Open Toontown</a><br>Based on Toontown Infinite &mdash; <a href="https://github.com/TT-Infinite-Archive/source" target="_blank" rel="noopener">https://github.com/TT-Infinite-Archive/source</a>';
@@ -768,11 +768,11 @@
     // (short screens, e.g. a phone browser with its toolbars: lift the fields, button and message so they end above the credit line,
     // shrink the logo to the room left over, and give up the credit line only when even that does not fit)
     const bar0 = (H < 460 ? 32 : 46) * sc, barH = bar0 + Math.max(SAFE.b, 0), legalH = 25 * sc, legalTop = H - barH - legalH - 4;
-    const creditTop = legalTop - 14 * sc, stack = 208 * sc, minTop = Math.max(SAFE.t, 6) + 8;
-    let showCredit = true;
+    const creditTop = legalTop, stack = 208 * sc, minTop = Math.max(SAFE.t, 6) + 8;
+    const showCredit = false;
     if (!kb) {
       let bottom = creditTop - 4;
-      if (bottom - stack < minTop + 40 * sc) { bottom = legalTop; showCredit = false; }
+      if (bottom - stack < minTop + 40 * sc) bottom = legalTop;
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
