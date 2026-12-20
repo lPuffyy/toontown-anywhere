@@ -701,9 +701,10 @@
   const loginImg = el('img', null, bg); loginImg.src = 'tta-login-bg.jpg?v=6'; loginImg.alt = ''; loginImg.style.objectPosition = 'right bottom'; loginImg.style.display = 'none';
   const syncDecor = () => {
     const lo = login.style.display !== 'none', ld = load.style.display !== 'none';
-    loginImg.style.display = (lo || ld) ? '' : 'none';
+    const cw = document.getElementById('tta-cardwrap'), co = !!cw && cw.style.display !== 'none';      // a card (Choose a server, recovery...) is up over the sign-in
+    loginImg.style.display = (lo || ld || co) ? '' : 'none';
     vidRun(ld);
-    if (!lo && !ld) badge.style.display = 'none'; else if (!lo && ld) { title.style.left = ''; title.style.right = ''; logo.style.left = ''; loadDecor(); } else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
+    if (!lo && !ld) { badge.style.display = 'none'; if (co) { title.style.visibility = 'hidden'; logo.style.visibility = 'hidden'; } } else if (!lo && ld) { title.style.left = ''; title.style.right = ''; logo.style.left = ''; loadDecor(); } else if (lo) { title.style.visibility = ''; logo.style.visibility = ''; relayout(); }
   };
   new MutationObserver(syncDecor).observe(login, { attributes: true, attributeFilter: ['style'] });
   new MutationObserver(syncDecor).observe(load, { attributes: true, attributeFilter: ['style'] });
@@ -966,6 +967,7 @@
 
   // ------------------------------------------------------------------ cards (server choice, recovery)
   const cardWrap = el('div', null, root);
+  new MutationObserver(() => syncDecor()).observe(cardWrap, { attributes: true, attributeFilter: ['style'] });      // the street picture stays behind the cards too
   cardWrap.id = 'tta-cardwrap'; cardWrap.style.display = 'none';
   function cardClose() { cardWrap.style.display = 'none'; cardWrap.innerHTML = ''; cardWrap.style.bottom = ''; }
   // A phone keyboard covers the lower part of the screen: end the card area above it (the card then scrolls), keep the field being typed in
