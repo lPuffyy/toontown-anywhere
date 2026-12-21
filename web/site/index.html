@@ -119,7 +119,7 @@ footer a { color: #fff }
       <div class="card">
         <h3 class="toon">Mac</h3>
         <p>The launcher for the full game on your Mac. It downloads the game client and files for you and keeps them up to date.</p>
-        <a class="dl" data-launcher="mac" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/latest" rel="noopener">Download for Mac</a>
+        <a class="dl" data-launcher="mac" href="https://github.com/DarthMDev/toontown-anywhere-launcher/releases/download/launcher-v0.1.0/Toontown-Anywhere_0.1.0_arm64.dmg" rel="noopener">Download for Mac</a>
         <p class="note">Apple Silicon Macs (M1 and newer).</p>
       </div>
       <div class="card">
@@ -209,7 +209,7 @@ footer a { color: #fff }
     apps.scrollIntoView({ behavior: "smooth", block: "start" });
   });
   // point each launcher button straight at the newest release's file (the links above go to the newest release page, so they are never out of date even if this cannot run)
-  var want = { windows: /_x64-setup\.exe$/, mac: /_aarch64\.dmg$/, linux: /^Toontown-Anywhere_[^ ]*_amd64\.AppImage$/ };
+  var want = { windows: /_x64-setup\.exe$/, mac: /_(arm64|aarch64)\.dmg$/, linux: /^Toontown-Anywhere_[^ ]*_amd64\.AppImage$/ };
   if (window.fetch) fetch("https://api.github.com/repos/DarthMDev/toontown-anywhere-launcher/releases/latest").then(function (r) { return r.ok ? r.json() : null; }).then(function (rel) {
     if (!rel || !rel.assets) return;
     Object.keys(want).forEach(function (os) {
