@@ -111,7 +111,7 @@
   let dlTimer = 0;
   const dlRead = () => { try { const a = JSON.parse(LS.getItem(DEVLOG) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
   function dlSave() {
-    clearTimeout(dlTimer); dlTimer = 0; visit.seen = Date.now();
+    clearTimeout(dlTimer); dlTimer = 0; visit.seen = Date.now(); visit.on = document.hidden ? 0 : 1;
     const all = dlRead().filter((v) => v.id !== visit.id); all.push(visit);
     while (all.length > DL_VISITS) all.shift();
     while (all.length) { try { LS.setItem(DEVLOG, JSON.stringify(all)); return; } catch (e) { all.shift(); } }   // storage full: drop the oldest visit
@@ -121,7 +121,11 @@
     if (/passw|token|cookie/i.test(m)) return;
     visit.lines.push(new Date().toISOString().slice(11, 19) + ' ' + m.slice(0, 500));
     if (visit.lines.length > DL_LINES) visit.lines.shift();
-    if (/Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
+    // Signs of a crash, for the question on the next sign-in screen. Ordinary play throws the odd traceback, so one alone
+    // only counts when the visit ended soon after it.
+    if (/webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
+    if (/Traceback|STEP FAILED|page error|unhandled/.test(m)) visit.errAt = Date.now();
+    if (visit.fatal || /Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
     else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
   }
   function devLogText() {
@@ -161,7 +165,20 @@
   }
   addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
   addEventListener('pageshow', () => { visit.closed = 0; });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) dlSave(); });
+  document.addEventListener('visibilitychange', dlSave);
+  addEventListener('webglcontextlost', () => plog('JS| webglcontextlost: the game picture was lost'), true);
+  // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
+  // closed within two minutes of an error. Asked once for each such visit.
+  let crashAsked = false;
+  function lastVisitCrashed() {
+    if (crashAsked) return false;
+    crashAsked = true;
+    const all = dlRead(), v = all.filter((x) => x.id !== visit.id).pop();
+    if (!v || v.asked || !(v.fatal || (!v.closed && v.on) || (v.errAt && v.seen - v.errAt < 120000))) return false;
+    v.asked = 1;
+    try { LS.setItem(DEVLOG, JSON.stringify(all)); } catch (e) {}
+    return true;
+  }
   setInterval(dlSave, 15000);
   function plog(m) {
     devLog(m);
@@ -967,6 +984,7 @@
     pField.placeholder = LS.getItem(prefs.userKey + '.tok') ? 'Saved: just tap PLAY' : 'Password';
     loginMessage('', false);
     relayout();
+    if (setWrap.style.display === 'none' && lastVisitCrashed()) showSendLog(true);
   }
   async function authCall(path, text) {
     try {
@@ -1023,7 +1041,7 @@
     if (!user) { loginMessage('Type your toon name above first, then tap Forgot password.', true); return; }
     showRecoveryCard(true, '', user, () => { showLogin(); });
   });
-  rep.addEventListener('click', () => showSendLog());
+  rep.addEventListener('click', () => showSendLog(false));
 
   // ------------------------------------------------------------------ cards (server choice, recovery)
   const cardWrap = el('div', null, root);
@@ -1596,20 +1614,20 @@
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
   // ---- "Send log": a few words about what went wrong, then the device log goes to the team
-  function showSendLog() {
+  function showSendLog(crashed) {
     setWrap.innerHTML = ''; setWrap.style.display = '';
     const card = el('div', 'card', setWrap);
-    const h = el('h2', null, card); h.textContent = 'Send log';
-    const tip = el('div', 'tip', card); tip.textContent = 'What went wrong? Your note and the recent log from this device go to the Toontown: Anywhere team.';
-    const note = el('textarea', null, card); note.maxLength = 200; note.rows = 3; note.placeholder = 'For example: grey screen after a mint battle';
+    const h = el('h2', null, card); h.textContent = crashed ? 'Something went wrong' : 'Send log';
+    const tip = el('div', 'tip', card); tip.textContent = crashed ? 'It looks like the game ran into a problem last time. Send a copy of the log to the Toontown: Anywhere team?' : 'What went wrong? Your note and the recent log from this device go to the Toontown: Anywhere team.';
+    const note = el('textarea', null, card); note.maxLength = 200; note.rows = 3; note.placeholder = crashed ? 'What were you doing? (optional)' : 'For example: grey screen after a mint battle';
     const send = el('button', 'act', card); send.textContent = 'Send';
     send.addEventListener('click', () => {
       const t = note.value.replace(/\s+/g, ' ').trim();
-      if (!t) { note.placeholder = 'Add a few words first'; note.focus(); return; }
+      if (!t && !crashed) { note.placeholder = 'Add a few words first'; note.focus(); return; }
       note.readOnly = true;
-      shareDevLog(send, logWho(uField.value || LS.getItem(prefs.userKey)), t);
+      shareDevLog(send, logWho(uField.value || LS.getItem(prefs.userKey)), crashed ? 'After a crash' + (t ? ': ' + t : '') : t);
     });
-    const done = el('button', 'act done', card); done.textContent = 'Close';
+    const done = el('button', 'act done', card); done.textContent = crashed ? 'Not now' : 'Close';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
   // ---- the in-game loading bar. The game's own bar is drawn by the game, but while it loads it never gives the browser a moment to show the picture, so
