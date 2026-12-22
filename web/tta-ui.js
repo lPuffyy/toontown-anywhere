@@ -104,7 +104,67 @@
     lastQuiet = m; quietSent++;
     try { navigator.sendBeacon('/__log', m); } catch (e) {}
   }
+  // A copy of the log also stays on this device: the last few visits, so what happened is still there after a crash or a grey
+  // screen. The whole copy is only sent anywhere when the player presses "Send log" on the sign-in screen.
+  const DEVLOG = 'tta_devlog', DL_VISITS = 3, DL_LINES = 500;
+  const visit = { id: Date.now(), closed: 0, seen: Date.now(), lines: [] };
+  let dlTimer = 0;
+  const dlRead = () => { try { const a = JSON.parse(LS.getItem(DEVLOG) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  function dlSave() {
+    clearTimeout(dlTimer); dlTimer = 0; visit.seen = Date.now();
+    const all = dlRead().filter((v) => v.id !== visit.id); all.push(visit);
+    while (all.length > DL_VISITS) all.shift();
+    while (all.length) { try { LS.setItem(DEVLOG, JSON.stringify(all)); return; } catch (e) { all.shift(); } }   // storage full: drop the oldest visit
+  }
+  function devLog(m) {
+    m = String(m);
+    if (/passw|token|cookie/i.test(m)) return;
+    visit.lines.push(new Date().toISOString().slice(11, 19) + ' ' + m.slice(0, 500));
+    if (visit.lines.length > DL_LINES) visit.lines.shift();
+    if (/Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
+    else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
+  }
+  function devLogText() {
+    dlSave();
+    return dlRead().map((v) => '===== visit started ' + new Date(v.id).toISOString() + ', ' + (v.id === visit.id ? 'this one, still open' : v.closed ? 'closed normally' : 'NOT closed normally, last seen ' + new Date(v.seen).toISOString()) + ' =====\n' + v.lines.join('\n')).join('\n\n') + '\n';
+  }
+  // Who a sent log is from: the toon name typed or remembered on the sign-in screen, else the kind of device and a tag it keeps.
+  function logWho(typed) {
+    const name = String(typed || '').trim();
+    if (name) return name;
+    let tag = LS.getItem('tta_device_tag');
+    if (!tag) { tag = Math.random().toString(36).slice(2, 6); try { LS.setItem('tta_device_tag', tag); } catch (e) {} }
+    const ua = navigator.userAgent;
+    const kind = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : 'device';
+    return kind + '-' + tag;
+  }
+  const slug = (t, n) => String(t).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, n);
+  // The log goes to the game's own server, which passes it to the team. If that fails, the player can still share the file.
+  async function shareDevLog(btn, who, note) {
+    if (btn.disabled) return;
+    const text = devLogText(), name = ['tta-log', slug(who, 32), slug(note, 40), new Date().toISOString().slice(0, 10)].filter(Boolean).join('_') + '.txt';
+    if (btn.dataset.failed !== '1') {
+      btn.disabled = true; btn.textContent = 'Sending\u2026';
+      try {
+        const r = await fetch('/__sharelog', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Log-Name': encodeURIComponent(who), 'X-Log-Note': encodeURIComponent(note) }, body: text });
+        if (r.ok) { btn.textContent = 'Log sent, thank you'; return; }
+      } catch (e) {}
+      btn.disabled = false; btn.dataset.failed = '1'; btn.textContent = 'Could not send. Tap to save it instead';
+      return;
+    }
+    try {
+      const file = new File([text], name, { type: 'text/plain' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Log copied'; return; } catch (e) {}
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
+  addEventListener('pageshow', () => { visit.closed = 0; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dlSave(); });
+  setInterval(dlSave, 15000);
   function plog(m) {
+    devLog(m);
     if (LOGGING) { try { navigator.sendBeacon('/__log', m); } catch (e) {} return; }
     if (m.indexOf('JS| env') !== 0) { quietLog(m); return; }
     // the real site: only the screen-fact lines, a few per visit, as a plain request the web server's log records
@@ -763,7 +823,7 @@
       });
   })();
   const bbar = el('div', null, login); bbar.id = 'tta-bbar';                 // the launcher's blue bottom bar the three buttons sit on
-  const chg = pill('Change server', null, null, login, 'light');
+  const rep = pill('Send log', null, null, login, 'light');
   const dis = pill('Discord', 'discord', 'rgb(88,101,242)', login);
   const red = pill('Reddit', 'reddit', 'rgb(255,69,0)', login);
   const fb = pill('Facebook', 'facebook', 'rgb(24,119,242)', login);
@@ -824,7 +884,7 @@
       y0 = Math.max(minTop, Math.min(y0, bottom - stack));
       if (haveArt && logo.naturalWidth && login.style.display !== 'none') {
         const lt = Math.max(H * 0.04, 10) + 12 * sc; let lh = Math.min(H * 0.40, 200 * sc, y0 - 18 * sc - 6 - 12 * sc - lt);      // (the blue plate adds 12 above and below, and the card starts 18 above the fields)
-        const plateMaxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;          // the plate must stop short of the Change server / Settings buttons
+        const plateMaxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;          // the plate must stop short of the Send log / Settings buttons
         if (logo.naturalWidth) lh = Math.min(lh, plateMaxW * logo.naturalHeight / logo.naturalWidth);
         if (lh < 36) logo.style.visibility = 'hidden';
         else Object.assign(logo.style, { visibility: '', height: lh + 'px', width: lh * logo.naturalWidth / logo.naturalHeight + 'px' });
@@ -838,7 +898,7 @@
         else {
           fs *= 0.88;                                    // a little smaller: the plate was too big
           title.style.fontSize = fs + 'px';
-          const maxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;      // the plate must stop short of the Change server / Settings buttons
+          const maxW = (wide ? colW : Math.min(W - 40, 700 * sc)) - 52 * sc;      // the plate must stop short of the Send log / Settings buttons
           const tw = () => { const r = document.createRange(); r.selectNodeContents(title); return r.getBoundingClientRect().width; };
           for (let i = 0; i < 12 && maxW > 100 && tw() > maxW; i++) { fs *= 0.94; title.style.fontSize = fs + 'px'; }
           Object.assign(title.style, { visibility: '', fontSize: fs + 'px', top: Math.min(H * 0.16, y0 - 18 * sc - 6 - 12 * sc - fs * 1.2) + 'px' });
@@ -873,14 +933,14 @@
     const rowX = (W - rowW) / 2, rowY = H - barH + (bar0 - bph) / 2;
     Object.assign(bbar.style, { left: '0px', top: H - barH + 'px', width: W + 'px', height: barH + 'px' });
     barGeo = { x: rowX, y: rowY, w: bpw, h: bph, gap };
-    [fb, dis, red, chg, null].forEach((b, i) => { if (b) place(b, rowX + i * (bpw + gap), rowY, bpw, bph); });
+    [fb, dis, red, rep, null].forEach((b, i) => { if (b) place(b, rowX + i * (bpw + gap), rowY, bpw, bph); });
     [hint, lmsg].forEach((n) => { n.style.left = (wide ? colL + 16 : 40) + 'px'; n.style.right = (wide ? W - colR + 16 : 40) + 'px'; });
     // the news panel: the heading over a white frosted panel that runs down to the credit lines
     const nHead = 40 * sc, nTop = Math.max(SAFE.t, 6) + 4, nBot = legalTop - 6;
     const showNews = wide && !kb && nBot - (nTop + nHead) > 60;
     newsHead.style.display = news.style.display = showNews ? '' : 'none';
     if (showNews) { place(newsHead, nL + 14 * sc, nTop, nR - nL, nHead); newsHead.style.fontSize = 30 * sc + 'px'; newsHead.style.lineHeight = nHead + 'px'; place(news, nL, nTop + nHead, nR - nL, nBot - nTop - nHead); news.style.fontSize = 14 * sc + 'px'; }
-    [credit, legal, chg, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
+    [credit, legal, rep, fb, dis, red, bbar].forEach((n) => { n.style.visibility = kb ? 'hidden' : ''; });
     if (!showCredit) credit.style.visibility = 'hidden';
     logo.style.opacity = kb ? '0' : '';
     title.style.opacity = kb ? '0' : '';
@@ -963,7 +1023,7 @@
     if (!user) { loginMessage('Type your toon name above first, then tap Forgot password.', true); return; }
     showRecoveryCard(true, '', user, () => { showLogin(); });
   });
-  chg.addEventListener('click', () => showServerCard(true));
+  rep.addEventListener('click', () => showSendLog());
 
   // ------------------------------------------------------------------ cards (server choice, recovery)
   const cardWrap = el('div', null, root);
@@ -1527,7 +1587,29 @@
     });
     restart = setRestart = el('button', 'act', card); restart.textContent = 'Restart game now'; restart.style.display = 'none';
     restart.addEventListener('click', () => location.reload());
+    if (login.style.display !== 'none') {                      // only from the sign-in screen
+      sec('Server');
+      const srvBtn = el('button', 'act', card); srvBtn.textContent = 'Change server';
+      srvBtn.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; showServerCard(true); });
+    }
     const done = el('button', 'act done', card); done.textContent = 'Done';
+    done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
+  }
+  // ---- "Send log": a few words about what went wrong, then the device log goes to the team
+  function showSendLog() {
+    setWrap.innerHTML = ''; setWrap.style.display = '';
+    const card = el('div', 'card', setWrap);
+    const h = el('h2', null, card); h.textContent = 'Send log';
+    const tip = el('div', 'tip', card); tip.textContent = 'What went wrong? Your note and the recent log from this device go to the Toontown: Anywhere team.';
+    const note = el('textarea', null, card); note.maxLength = 200; note.rows = 3; note.placeholder = 'For example: grey screen after a mint battle';
+    const send = el('button', 'act', card); send.textContent = 'Send';
+    send.addEventListener('click', () => {
+      const t = note.value.replace(/\s+/g, ' ').trim();
+      if (!t) { note.placeholder = 'Add a few words first'; note.focus(); return; }
+      note.readOnly = true;
+      shareDevLog(send, logWho(uField.value || LS.getItem(prefs.userKey)), t);
+    });
+    const done = el('button', 'act done', card); done.textContent = 'Close';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
   // ---- the in-game loading bar. The game's own bar is drawn by the game, but while it loads it never gives the browser a moment to show the picture, so
