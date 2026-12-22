@@ -166,7 +166,36 @@
   addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
   addEventListener('pageshow', () => { visit.closed = 0; });
   document.addEventListener('visibilitychange', dlSave);
-  addEventListener('webglcontextlost', () => plog('JS| webglcontextlost: the game picture was lost'), true);
+  let glLostOverlay = null;
+  function showGlLostOverlay() {
+    if (glLostOverlay) return;
+    glLostOverlay = document.createElement('div');
+    glLostOverlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:360px;background:#1e293b;border:2px solid rgba(255,255,255,0.18);border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);';
+    const title = document.createElement('div');
+    title.textContent = 'Graphics context lost';
+    title.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:8px;';
+    const msg = document.createElement('div');
+    msg.textContent = 'Your browser reset the game picture (usually from low graphics memory). Tap Reload to jump back in.';
+    msg.style.cssText = 'font-size:14px;line-height:1.45;color:rgba(255,255,255,0.85);margin-bottom:18px;';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Reload';
+    btn.style.cssText = 'background:#2563eb;color:#fff;border:0;border-radius:10px;padding:12px 28px;font-size:16px;font-weight:700;cursor:pointer;';
+    btn.onclick = () => location.reload();
+    card.append(title, msg, btn);
+    glLostOverlay.appendChild(card);
+    document.body.appendChild(glLostOverlay);
+  }
+  addEventListener('webglcontextlost', () => {
+    plog('JS| webglcontextlost: the game picture was lost');
+    showGlLostOverlay();
+  }, true);
+  addEventListener('webglcontextrestored', () => {
+    plog('JS| webglcontextrestored: the game picture returned');
+    if (glLostOverlay) { glLostOverlay.remove(); glLostOverlay = null; }
+  }, true);
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
   // closed within two minutes of an error. Asked once for each such visit.
   let crashAsked = false;
