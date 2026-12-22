@@ -104,7 +104,45 @@
     lastQuiet = m; quietSent++;
     try { navigator.sendBeacon('/__log', m); } catch (e) {}
   }
+  // A copy of the log also stays on this device: the last few visits, so what happened is still there after a crash or a grey
+  // screen. It is only sent anywhere when the player presses "Share device log" under Settings.
+  const DEVLOG = 'tta_devlog', DL_VISITS = 3, DL_LINES = 500;
+  const visit = { id: Date.now(), closed: 0, seen: Date.now(), lines: [] };
+  let dlTimer = 0;
+  const dlRead = () => { try { const a = JSON.parse(LS.getItem(DEVLOG) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  function dlSave() {
+    clearTimeout(dlTimer); dlTimer = 0; visit.seen = Date.now();
+    const all = dlRead().filter((v) => v.id !== visit.id); all.push(visit);
+    while (all.length > DL_VISITS) all.shift();
+    while (all.length) { try { LS.setItem(DEVLOG, JSON.stringify(all)); return; } catch (e) { all.shift(); } }   // storage full: drop the oldest visit
+  }
+  function devLog(m) {
+    m = String(m);
+    if (/passw|token|cookie/i.test(m)) return;
+    visit.lines.push(new Date().toISOString().slice(11, 19) + ' ' + m.slice(0, 500));
+    if (visit.lines.length > DL_LINES) visit.lines.shift();
+    if (/Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
+    else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
+  }
+  function devLogText() {
+    dlSave();
+    return dlRead().map((v) => '===== visit started ' + new Date(v.id).toISOString() + ', ' + (v.id === visit.id ? 'this one, still open' : v.closed ? 'closed normally' : 'NOT closed normally, last seen ' + new Date(v.seen).toISOString()) + ' =====\n' + v.lines.join('\n')).join('\n\n') + '\n';
+  }
+  async function shareDevLog(btn) {
+    const text = devLogText(), name = 'tta-log-' + new Date().toISOString().slice(0, 10) + '.txt';
+    try {
+      const file = new File([text], name, { type: 'text/plain' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Log copied'; return; } catch (e) {}
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
+  addEventListener('pageshow', () => { visit.closed = 0; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) dlSave(); });
+  setInterval(dlSave, 15000);
   function plog(m) {
+    devLog(m);
     if (LOGGING) { try { navigator.sendBeacon('/__log', m); } catch (e) {} return; }
     if (m.indexOf('JS| env') !== 0) { quietLog(m); return; }
     // the real site: only the screen-fact lines, a few per visit, as a plain request the web server's log records
@@ -1527,6 +1565,9 @@
     });
     restart = setRestart = el('button', 'act', card); restart.textContent = 'Restart game now'; restart.style.display = 'none';
     restart.addEventListener('click', () => location.reload());
+    sec('Help');
+    const logBtn = el('button', 'act', card); logBtn.textContent = 'Share device log';
+    logBtn.addEventListener('click', () => shareDevLog(logBtn));
     const done = el('button', 'act done', card); done.textContent = 'Done';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
