@@ -195,7 +195,7 @@
     (LOGGING ? ['error', 'warn'] : ['error']).forEach((lv) => { const o = console[lv]; console[lv] = function () { o.apply(console, arguments); try { plog('JS| console.' + lv + ': ' + Array.prototype.slice.call(arguments).map(String).join(' ').slice(0, 600)); } catch (e) {} }; });
     plog((LOGGING ? 'JS| log session started: ' : 'JS| session: ') + navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' gpu ' + (T.gpu || '?') + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // (the direct route is decided a moment later: see "JS| route")
   }
-  const _cl = console.log; console.log = function () { _cl.apply(console, arguments); try { const m = String(arguments[0]); if (m.indexOf('PY|') === 0) { plog(m); T.lastPy = m.slice(3).trim().slice(0, 140); } } catch (e) {} };
+  const _cl = console.log; console.log = function () { _cl.apply(console, arguments); try { const m = String(arguments[0]); if (m.indexOf('PY|') === 0) { plog(m); T.lastPy = m.slice(3).trim().slice(0, 140); if (T.areaMem) T.areaMem(m); } } catch (e) {} };
   let installUp = false;
   let kbHold = false;             // in game, the keyboard must not resize the game's window
   const SAFE = { t: 0, b: 0, l: 0, r: 0 };
@@ -550,6 +550,18 @@
       ' wasm ' + mbs(wasm) + ' MB, js heap ' + (heap ? mbs(heap) + ' MB' : 'n/a') + ', game files in memory ' + mbs(MEM.fsBytes) + ' MB (' + MEM.fsFiles + ' files, ' + MEM.stubs + ' music stubs, ' + mbs(MEM.savedBytes) +
       ' MB kept out)' + (LAZYFS ? ', LAZY FILES ' + LZ.files + ' (' + mbs(LZ.bytes) + ' MB not in memory), range reads ' + LZ.blocks + ' (' + mbs(LZ.blockBytes) + ' MB, ' + Math.round(LZ.ms) + ' ms, slowest ' + Math.round(LZ.maxMs) + ' ms, ' + LZ.slow + ' over 50 ms, ' + LZ.hits + ' from the block cache, ' + LZ.errors + ' failed)' : '') + snd + ', music reads ' + MEM.reads + ' (' + mbs(MEM.readBytes) + ' MB), lowmem ' + (LOWMEM ? 'on' : 'off') + ', device memory ' + (navigator.deviceMemory || '?') + ' GB, last game line: ' + (T.lastPy || '-') };
   }
+  // One short memory line at each change of area, for everyone, so a log sent after the phone killed the page shows how much was held.
+  let arriving = false;
+  T.areaMem = (line) => {
+    const got = /^PY\| UI place state: (\w+)/.exec(line); if (!got) return;
+    const state = got[1], change = /^(teleport|tunnel|door)(In|Out)$|^elevator/.test(state);
+    if (!change && !(arriving && state === 'walk')) return;
+    arriving = /In$/.test(state);
+    const m = memLine(state);
+    let snd = 0;
+    try { const s = window.ttaAudio && window.ttaAudio.stats && window.ttaAudio.stats(); if (s) snd = mbs(s.bytes); } catch (e) {}
+    plog('JS| mem area ' + state + ' up ' + Math.round((Date.now() - t0) / 1000) + 's: wasm ' + m.wasm + ' MB, game files ' + m.fs + ' MB, sounds ' + snd + ' MB');
+  };
   if (LOGGING) {
     try {
       const prev = JSON.parse(localStorage.getItem(ALIVE) || 'null');
