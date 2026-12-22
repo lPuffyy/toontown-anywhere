@@ -105,7 +105,7 @@
     try { navigator.sendBeacon('/__log', m); } catch (e) {}
   }
   // A copy of the log also stays on this device: the last few visits, so what happened is still there after a crash or a grey
-  // screen. It is only sent anywhere when the player presses "Share device log" under Settings.
+  // screen. The whole copy is only sent anywhere when the player presses "Share device log" under Settings.
   const DEVLOG = 'tta_devlog', DL_VISITS = 3, DL_LINES = 500;
   const visit = { id: Date.now(), closed: 0, seen: Date.now(), lines: [] };
   let dlTimer = 0;
@@ -128,8 +128,19 @@
     dlSave();
     return dlRead().map((v) => '===== visit started ' + new Date(v.id).toISOString() + ', ' + (v.id === visit.id ? 'this one, still open' : v.closed ? 'closed normally' : 'NOT closed normally, last seen ' + new Date(v.seen).toISOString()) + ' =====\n' + v.lines.join('\n')).join('\n\n') + '\n';
   }
+  // The log goes to the game's own server, which passes it to the team. If that fails, the player can still share the file.
   async function shareDevLog(btn) {
+    if (btn.disabled) return;
     const text = devLogText(), name = 'tta-log-' + new Date().toISOString().slice(0, 10) + '.txt';
+    if (btn.dataset.failed !== '1') {
+      btn.disabled = true; btn.textContent = 'Sending\u2026';
+      try {
+        const r = await fetch('/__sharelog', { method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text });
+        if (r.ok) { btn.textContent = 'Log sent, thank you'; return; }
+      } catch (e) {}
+      btn.disabled = false; btn.dataset.failed = '1'; btn.textContent = 'Could not send. Tap to save it instead';
+      return;
+    }
     try {
       const file = new File([text], name, { type: 'text/plain' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
@@ -1568,6 +1579,7 @@
     sec('Help');
     const logBtn = el('button', 'act', card); logBtn.textContent = 'Share device log';
     logBtn.addEventListener('click', () => shareDevLog(logBtn));
+    const logTip = el('div', 'tip', card); logTip.textContent = 'Sends the recent log from this device to the Toontown: Anywhere team.';
     const done = el('button', 'act done', card); done.textContent = 'Done';
     done.addEventListener('click', () => { setWrap.style.display = 'none'; setWrap.innerHTML = ''; });
   }
