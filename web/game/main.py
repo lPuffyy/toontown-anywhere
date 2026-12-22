@@ -852,13 +852,13 @@ def _install_perf_probes(b):
         print("web: gc tuning failed", traceback.format_exc())
     t0 = [0.0]
 
-    def gc_cb(phase, info):
+    def gc_cb(phase, info, _perf=_PERF):
         if phase == "start":
             t0[0] = _t.perf_counter()
         else:
             dt = (_t.perf_counter() - t0[0]) * 1000.0
             if dt > 15:
-                _PERF["gc"].append("gen%d %.0fms" % (info.get("generation", -1), dt))
+                _perf["gc"].append("gen%d %.0fms" % (info.get("generation", -1), dt))
     gc.callbacks.append(gc_cb)
 
     ld = getattr(b, "loader", None)
@@ -957,13 +957,13 @@ def _poll_chat_click_fallback(b):
         pass
 
 
-def _sync_size(b):
+def _sync_size(b, _tta=TTA, _tb=traceback):
     try:
-        w, h = int(TTA.winW), int(TTA.winH)
+        w, h = int(_tta.winW), int(_tta.winH)
         _install_chat_click_fallback(b)
         _poll_chat_click_fallback(b)
         try:
-            TTA.pw, TTA.ph = int(b.win.getXSize()), int(b.win.getYSize())
+            _tta.pw, _tta.ph = int(b.win.getXSize()), int(b.win.getYSize())
         except BaseException:
             pass
         if w > 0 and h > 0 and getattr(b, "win", None) is not None and (b.win.getXSize(), b.win.getYSize()) != (w, h):
@@ -971,7 +971,7 @@ def _sync_size(b):
             props.setSize(w, h)
             b.win.requestProperties(props)
     except BaseException:
-        print("web: size sync failed", traceback.format_exc())
+        print("web: size sync failed", _tb.format_exc())
 
 
 def _run_debug_code():
@@ -1077,6 +1077,7 @@ async def main():
     except BaseException:
         print("web: STARTUP FAILED")
         print(traceback.format_exc())
+        return
     frames = 0
     import time as _time
     import re as _re
