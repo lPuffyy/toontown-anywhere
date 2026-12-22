@@ -168,7 +168,7 @@
   document.addEventListener('visibilitychange', dlSave);
   let glLostOverlay = null;
   function showGlLostOverlay() {
-    if (glLostOverlay) return;
+    if (glLostOverlay || !document.body) return;
     glLostOverlay = document.createElement('div');
     glLostOverlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;';
     const card = document.createElement('div');
@@ -188,13 +188,11 @@
     glLostOverlay.appendChild(card);
     document.body.appendChild(glLostOverlay);
   }
-  addEventListener('webglcontextlost', () => {
+  addEventListener('webglcontextlost', (e) => {
+    const cv = document.querySelector('canvas.emscripten');
+    if (cv && e.target !== cv) return;
     plog('JS| webglcontextlost: the game picture was lost');
     showGlLostOverlay();
-  }, true);
-  addEventListener('webglcontextrestored', () => {
-    plog('JS| webglcontextrestored: the game picture returned');
-    if (glLostOverlay) { glLostOverlay.remove(); glLostOverlay = null; }
   }, true);
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
   // closed within two minutes of an error. Asked once for each such visit.
