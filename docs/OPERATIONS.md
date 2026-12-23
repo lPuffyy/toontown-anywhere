@@ -87,7 +87,7 @@ image rebuild or a manual step. Rollback restores every file it touched, includi
 |---|---|---|
 | Commits | GitHub secret `DISCORD_WEBHOOK` (both repositories, `discord-commits.yml`) | one post per push to `main` / `anywhere` |
 | Updates | file `/opt/ot-live/nightly/updates_webhook` on ts1, `/DATA/AppData/ot-test/nightly/updates_webhook` on the Zima | the nightly (live) and dev update reports: what was merged, what changed, restart done, or FAILED with the log. The dev ones start with "Dev" |
-| Errors | file `/opt/ot-live/logfwd/log_webhook` on ts1 | the hourly error digest, plus a copy of every update FAILURE |
+| Errors | file `/opt/ot-live/logfwd/log_webhook` on ts1 | district and UberDOG crash alerts (`ot-logs`, `ops/log_forwarder.py`), plus a copy of every update FAILURE |
 
 Create a webhook in the updates channel (Channel settings, Integrations, Webhooks) and put its address in the file, one line, nothing else.
 With no updates file the reports go to the errors webhook as before (live) or nowhere (dev). The files are secrets: not in git.
