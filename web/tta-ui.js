@@ -529,6 +529,7 @@
       if (!local) x.setRequestHeader('Range', 'bytes=' + from + '-' + (from + LZ_BLOCK - 1));
       x.overrideMimeType('text/plain; charset=x-user-defined');    // the only way a synchronous request on the main thread can return bytes
       x.send(null);
+      if (local && x.status !== 200) throw new Error('status ' + x.status);
     } catch (e) {
       if (!local) { LZ.errors++; throw e; }
       plog('JS| mem the saved copy could not be read, asking the server instead: ' + e);
@@ -539,6 +540,11 @@
     }
     if (x.status !== (local ? 200 : 206)) { LZ.errors++; throw new Error('read of ' + url + ' gave ' + x.status); }
     if (local) LZ.saved++;
+    else {
+      // the positions were taken from the pack as it was at load time; a pack of another size on the server would give the wrong bytes
+      const want = /[?]s=(\d+)$/.exec(url), got = /\/(\d+)$/.exec(x.getResponseHeader('content-range') || '');
+      if (want && got && want[1] !== got[1]) { LZ.errors++; throw new Error(url + ' has changed on the server, reload the game'); }
+    }
     const s = x.responseText, b = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255;
     const ms = performance.now() - t;
