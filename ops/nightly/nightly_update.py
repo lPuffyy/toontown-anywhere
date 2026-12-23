@@ -709,7 +709,41 @@ class Updater:
         return lines
 
     # ---- the run ------------------------------------------------------------------------------------------------------------
+    def run_packs_only(self):
+        """Rebuild and publish the player downloads (code pack, resource packs, page and glue) without restarting the server.
+        Server code is not copied, and the state file is left alone, so the next full update still sees everything as new."""
+        if os.path.exists(os.path.join(self.work, "HOLD")) and not self.a.dry_run:
+            log("HOLD file present: not rebuilding anything")
+            return 2
+        try:
+            self.fetch()
+            self.diff_resources()
+            self.diff_web()
+            self.build_pack()
+            if self.new_pack:
+                server, packh = self.server_hash(), self.pack_hash(self.new_pack)
+                log("DC hash: server %#x, pack %#x" % (server, packh))
+                if server != packh:
+                    raise Fail("this change needs the full update: the new code pack does not match the running server (DC hash %#x, pack %#x)" % (server, packh))
+            if self.a.dry_run:
+                log("dry run: stopping here")
+                return 0
+            if not (self.res_changed or self.new_pack or self.web_changed):
+                log("nothing to publish")
+                return 0
+            self.extract_resources()          # before publishing: it compares with the packs that are live now
+            self.publish()
+            self.publish_web()
+        except Exception as e:
+            log("FAILED: %s" % e)
+            self.post("**%s pack rebuild FAILED.** %s" % (self.a.label, e), "\n".join(LOG), alert=True)
+            return 1
+        log("packs rebuilt, no restart")
+        return 0
+
     def run(self):
+        if self.a.packs_only:
+            return self.run_packs_only()
         held = os.path.exists(os.path.join(self.work, "HOLD")) and not self.a.dry_run          # a dry run shows what the update WOULD do
         update = not held
         if held:
@@ -837,6 +871,7 @@ def main():
     p.add_argument("--skip", default="", help="comma-separated EXTRA_FILES destinations not to sync, e.g. /ot/run.sh (dev bind-mounts its own)")
     p.add_argument("--label", default="Nightly", help="name used in the Discord messages, e.g. 'Dev'")
     p.add_argument("--plain-reports", action="store_true", help="post the old technical success reports instead of the player-facing highlights post")
+    p.add_argument("--packs-only", action="store_true", help="rebuild and publish the player downloads only: no server code, no restart")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--simulate-failure", action="store_true", help="test only: fail after the checks, to see the rollback work")
     a = p.parse_args()
