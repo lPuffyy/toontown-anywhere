@@ -13,6 +13,7 @@ import urllib.request
 
 MODEL = os.environ.get("REVIEW_MODEL", "claude-sonnet-5-5")
 MAX_DIFF = 150000          # characters of diff sent; the rest is cut and Claude is told so
+MAX_OUTPUT = 32000         # output tokens, thinking included; a large diff used all of 8000 before the review ended
 REPO, PR = os.environ["REPO"], os.environ["PR"]
 GH = "https://api.github.com/repos/%s" % REPO
 
@@ -44,19 +45,35 @@ user = ("Repository: %s\nPull request #%s by %s\nTitle: %s\n\n<description>\n%s\
 if cut:
     user += "\nThe diff was cut at %d characters; say that the review covers only the first part.\n" % MAX_DIFF
 
-body = json.dumps({"model": MODEL, "max_tokens": 8000, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
+body = json.dumps({"model": MODEL, "max_tokens": MAX_OUTPUT, "stream": True, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
 req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, method="POST", headers={
     "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01", "content-type": "application/json"})
+# The answer is streamed: a long one can take longer than a single read is allowed to wait.
+parts, use, stop = [], {}, None
 try:
-    out = json.loads(urllib.request.urlopen(req, timeout=300).read())
+    for line in urllib.request.urlopen(req, timeout=300):
+        if not line.startswith(b"data:"):
+            continue
+        event = json.loads(line[5:])
+        kind = event.get("type")
+        if kind == "message_start":
+            use.update(event["message"].get("usage", {}))
+        elif kind == "content_block_delta" and event["delta"].get("type") == "text_delta":
+            parts.append(event["delta"]["text"])
+        elif kind == "message_delta":
+            stop = event["delta"].get("stop_reason")
+            use.update(event.get("usage", {}))
+        elif kind == "error":
+            fail("API error: %s" % json.dumps(event.get("error"))[:300])
 except urllib.error.HTTPError as e:
     fail("API error %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:300]))
 
-text = "".join(b.get("text", "") for b in out.get("content", []) if b.get("type") == "text").strip()
+text = "".join(parts).strip()
+if stop is None:
+    fail("the answer stopped arriving before it was finished")
 if not text:
-    fail("the API returned no text")
-use = out.get("usage", {})
-if out.get("stop_reason") == "max_tokens":
+    fail("the API returned no text (stop reason %s, %s output tokens)" % (stop, use.get("output_tokens")))
+if stop == "max_tokens":
     text += chr(10) * 2 + "> **Note:** this review hit the output limit and is cut off. Re-run it, or review the remaining files by hand."
 text += "\n\n<sub>%s, %s in / %s out tokens. Read-only: nothing was run.</sub>" % (MODEL, use.get("input_tokens"), use.get("output_tokens"))
 gh("/issues/%s/comments" % PR, data=json.dumps({"body": text}).encode())
