@@ -475,28 +475,43 @@
     return true;
   })();
   const LAZY_MIN = 400000, STUB_HEAD = 4096, STUB_TAIL = 70000;
-  // Lazy game files (prototype; ?lazyfs=1 on the address turns it on for this browser, ?lazyfs=0 off). Files over 16 KB are not copied into the game's
-  // in-memory file system at all. The file system gets an empty placeholder that knows where the bytes are in the saved pack, and reads them when the game
-  // asks (a synchronous range request, 256 KB at a time, a few blocks kept for the next read). The memory holds only what the game is using.
-  let LAZYFS = false;
+  // Lazy game files (on by default; ?lazyfs=0 on the address turns it off for this browser, ?lazyfs=1 back on). Files over 16 KB are not copied into the
+  // game's in-memory file system at all. The file system gets an empty placeholder that knows where the bytes are in the saved pack, and reads them when
+  // the game asks (256 KB at a time, a few blocks kept for the next read), from a slice of the pack saved on this device, so nothing is downloaded
+  // twice. (A slice has its own blob: address, which a synchronous request can read; a service worker is not asked for synchronous requests.) If there
+  // is no saved copy the server is asked for that range. The memory holds only what the game is using.
+  let LAZYFS = true;
   try {
-    if (/[?&]lazyfs=1/.test(location.search)) localStorage.setItem('tta_lazyfs', '1');
-    if (/[?&]lazyfs=0/.test(location.search)) localStorage.removeItem('tta_lazyfs');
-    LAZYFS = localStorage.getItem('tta_lazyfs') === '1';
+    if (/[?&]lazyfs=0/.test(location.search)) localStorage.setItem('tta_lazyfs', '0');
+    if (/[?&]lazyfs=1/.test(location.search)) localStorage.removeItem('tta_lazyfs');
+    LAZYFS = localStorage.getItem('tta_lazyfs') !== '0';
   } catch (e) {}
   const LZ_MIN = 16384, LZ_BLOCK = 262144, LZ_CACHE_MAX = 24 * 1048576;
-  const LZ = T.lz = { files: 0, bytes: 0, blocks: 0, blockBytes: 0, ms: 0, hits: 0, slow: 0, maxMs: 0, errors: 0 };
+  const LZ = T.lz = { files: 0, bytes: 0, saved: 0, blocks: 0, blockBytes: 0, ms: 0, hits: 0, slow: 0, maxMs: 0, errors: 0 };
   const lzCache = new Map(); let lzCacheBytes = 0;
+  const lzPacks = new Map();              // pack address -> its saved copy as a Blob (on disk, not in memory)
   function lzBlock(url, idx) {
     const k = url + '|' + idx, hit = lzCache.get(k);
     if (hit) { LZ.hits++; lzCache.delete(k); lzCache.set(k, hit); return hit; }
     const t = performance.now();
+    const from = idx * LZ_BLOCK, saved = lzPacks.get(url);
     const x = new XMLHttpRequest();
-    x.open('GET', url, false);
-    x.setRequestHeader('Range', 'bytes=' + (idx * LZ_BLOCK) + '-' + ((idx + 1) * LZ_BLOCK - 1));
-    x.overrideMimeType('text/plain; charset=x-user-defined');      // the only way a synchronous request on the main thread can return bytes
-    x.send(null);
-    if (x.status !== 206) { LZ.errors++; throw new Error('range read of ' + url + ' gave ' + x.status); }
+    const local = saved ? URL.createObjectURL(saved.slice(from, from + LZ_BLOCK)) : null;
+    try {
+      x.open('GET', local || url, false);
+      if (!local) x.setRequestHeader('Range', 'bytes=' + from + '-' + (from + LZ_BLOCK - 1));
+      x.overrideMimeType('text/plain; charset=x-user-defined');    // the only way a synchronous request on the main thread can return bytes
+      x.send(null);
+    } catch (e) {
+      if (!local) { LZ.errors++; throw e; }
+      plog('JS| mem the saved copy could not be read, asking the server instead: ' + e);
+      lzPacks.delete(url);
+      return lzBlock(url, idx);
+    } finally {
+      if (local) URL.revokeObjectURL(local);
+    }
+    if (x.status !== (local ? 200 : 206)) { LZ.errors++; throw new Error('read of ' + url + ' gave ' + x.status); }
+    if (local) LZ.saved++;
     const s = x.responseText, b = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255;
     const ms = performance.now() - t;
@@ -548,7 +563,7 @@
     try { heap = performance.memory ? performance.memory.usedJSHeapSize : 0; } catch (e) {}
     return { wasm: mbs(wasm), heap: mbs(heap), fs: mbs(MEM.fsBytes), text: 'JS| mem ' + why + ' up ' + Math.round((Date.now() - t0) / 1000) + 's ' + (document.hidden ? 'hidden' : 'visible') +
       ' wasm ' + mbs(wasm) + ' MB, js heap ' + (heap ? mbs(heap) + ' MB' : 'n/a') + ', game files in memory ' + mbs(MEM.fsBytes) + ' MB (' + MEM.fsFiles + ' files, ' + MEM.stubs + ' music stubs, ' + mbs(MEM.savedBytes) +
-      ' MB kept out)' + (LAZYFS ? ', LAZY FILES ' + LZ.files + ' (' + mbs(LZ.bytes) + ' MB not in memory), range reads ' + LZ.blocks + ' (' + mbs(LZ.blockBytes) + ' MB, ' + Math.round(LZ.ms) + ' ms, slowest ' + Math.round(LZ.maxMs) + ' ms, ' + LZ.slow + ' over 50 ms, ' + LZ.hits + ' from the block cache, ' + LZ.errors + ' failed)' : '') + snd + ', music reads ' + MEM.reads + ' (' + mbs(MEM.readBytes) + ' MB), lowmem ' + (LOWMEM ? 'on' : 'off') + ', device memory ' + (navigator.deviceMemory || '?') + ' GB, last game line: ' + (T.lastPy || '-') };
+      ' MB kept out)' + (LAZYFS ? ', LAZY FILES ' + LZ.files + ' (' + mbs(LZ.bytes) + ' MB not in memory), range reads ' + LZ.blocks + ' (' + mbs(LZ.blockBytes) + ' MB, ' + LZ.saved + ' from the saved copy, ' + Math.round(LZ.ms) + ' ms, slowest ' + Math.round(LZ.maxMs) + ' ms, ' + LZ.slow + ' over 50 ms, ' + LZ.hits + ' from the block cache, ' + LZ.errors + ' failed)' : '') + snd + ', music reads ' + MEM.reads + ' (' + mbs(MEM.readBytes) + ' MB), lowmem ' + (LOWMEM ? 'on' : 'off') + ', device memory ' + (navigator.deviceMemory || '?') + ' GB, last game line: ' + (T.lastPy || '-') };
   }
   // One short memory line at each change of area, for everyone, so a log sent after the phone killed the page shows how much was held.
   let arriving = false;
@@ -560,7 +575,7 @@
     const m = memLine(state);
     let snd = 0;
     try { const s = window.ttaAudio && window.ttaAudio.stats && window.ttaAudio.stats(); if (s) snd = mbs(s.bytes); } catch (e) {}
-    plog('JS| mem area ' + state + ' up ' + Math.round((Date.now() - t0) / 1000) + 's: wasm ' + m.wasm + ' MB, game files ' + m.fs + ' MB, sounds ' + snd + ' MB');
+    plog('JS| mem area ' + state + ' up ' + Math.round((Date.now() - t0) / 1000) + 's: wasm ' + m.wasm + ' MB, game files ' + m.fs + ' MB, sounds ' + snd + ' MB' + (LAZYFS ? ', range reads ' + LZ.blocks + ' (' + LZ.saved + ' saved, ' + LZ.errors + ' failed, slowest ' + Math.round(LZ.maxMs) + ' ms)' : ''));
   };
   if (LOGGING) {
     try {
@@ -750,10 +765,13 @@
           MEM.stubs++; MEM.savedBytes += data.length - stub.length;
           return;
         }
-        if (LAZYFS && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
+        if (LAZYFS && cache && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
         fsWrite(dest, off === null ? data : data.slice());      // (a decompressed file is already a copy)
       }, chunks ? (v) => chunks.push(v) : null);
       if (putP) await putP;
+      if (LAZYFS && cache) {
+        try { const r = await cache.match(key); if (r) lzPacks.set(key, await r.blob()); } catch (e) { plog('JS| mem no saved copy to read ' + name + ' from: ' + e); }
+      }
       if (chunks) { try { await idb.put(key, new Blob(chunks, { type: 'application/zip' })); } catch (e) { console.warn('could not save ' + name, e); } chunks = null; }
       done++; upd(fromNet);
       plog('JS| mem pack ' + name + ' loaded (' + mb(size) + ' MB, ' + (fresh ? 'downloaded' : 'from the saved copy') + '); game files in memory so far ' + mbs(MEM.fsBytes) + ' MB, ' + MEM.stubs + ' music stubs');
