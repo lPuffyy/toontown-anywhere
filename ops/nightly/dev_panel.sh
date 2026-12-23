@@ -10,4 +10,5 @@ python3 "$WORK/panel_update.py" --root "$ROOT" --full-cmd "sh $WORK/dev_full.sh"
     --root "$ROOT" --container ot-test --port 7381 --fork-branch Testing --web-branch Testing --web --label Dev \
     --updates-webhook-file "$WORK/updates_webhook" --image ghcr.io/lpuffyy/open-toontown-anywhere --recreate-cmd "sh $WORK/dev_recreate.sh" \
     >> "$WORK/poll.log" 2>&1
-echo "$(date '+%F %T') panel update finished with exit code $?" >> "$WORK/poll.log"
+rc=$?
+echo "$(date '+%F %T') panel update finished with exit code $rc" >> "$WORK/poll.log"
