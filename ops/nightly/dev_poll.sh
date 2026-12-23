@@ -17,6 +17,7 @@ BRANCH=${DEV_BRANCH:-anywhere}                       # only changed to test this
 mkdir -p "$WORK"
 exec 9>"$WORK/poll.lock"
 flock -n 9 || exit 0                                   # an update is still running
+sh "$WORK/dev_panel.sh"                                 # an update asked for in the moderator panel
 
 now="$(git ls-remote "$FORK" refs/heads/$BRANCH | cut -f1) $(git ls-remote "$RES" HEAD | cut -f1) $(git ls-remote "$WEB" refs/heads/main | cut -f1)"
 case "$now" in " "*|*"  "*|*" ") echo "$(date '+%F %T') GitHub did not answer, trying again next minute" >> "$WORK/poll.log"; exit 0;; esac
