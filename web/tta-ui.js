@@ -51,7 +51,8 @@
     const note = (src) => {
       try {
         const b = ArrayBuffer.isView(src) ? src.buffer : src;
-        if (b instanceof ArrayBuffer && src.byteLength > 15e6) held.push(b);
+        // only when the module is the whole buffer: letting go of a buffer that holds other things as well would destroy them
+        if (b instanceof ArrayBuffer && src.byteLength > 15e6 && src.byteLength === b.byteLength) held.push(b);
       } catch (e) {}
     };
     try {

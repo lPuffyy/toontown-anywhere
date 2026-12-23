@@ -1007,7 +1007,7 @@ def TTA_mark(msg):
 def _free_leftovers():
     """Let go of files that are only needed to start the engine. The browser build keeps its files in memory, so each of these costs memory all game."""
     try:
-        import glob, os, sys, platform
+        import glob, os, sys, platform, traceback     # (all here: the browser runner can wipe this module's globals)
         page = platform.window.tta
         if page.keepFiles:
             return
@@ -1028,7 +1028,8 @@ def _free_leftovers():
             os.remove(path)
         copy = page.dropEngineBytes() if hasattr(page, "dropEngineBytes") else 0
         print("web: freed %.0f MB of start-up files and %.0f MB of the engine loader's copy" % (freed / 1e6, float(copy or 0) / 1e6))
-    except BaseException:
+    except Exception:
+        import traceback
         print("web: could not free the start-up files", traceback.format_exc())
 
 
