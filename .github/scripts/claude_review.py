@@ -8,6 +8,7 @@ approve or merge. Needs ANTHROPIC_API_KEY, GITHUB_TOKEN, REPO (owner/name) and P
 import json
 import os
 import sys
+import http.client
 import urllib.error
 import urllib.request
 
@@ -67,12 +68,16 @@ try:
             fail("API error: %s" % json.dumps(event.get("error"))[:300])
 except urllib.error.HTTPError as e:
     fail("API error %s: %s" % (e.code, e.read().decode("utf-8", "replace")[:300]))
+except (OSError, http.client.HTTPException) as e:  # a timeout or a dropped connection, also partway through
+    fail("the connection to the API failed: %r" % e)
 
 text = "".join(parts).strip()
 if stop is None:
     fail("the answer stopped arriving before it was finished")
 if not text:
     fail("the API returned no text (stop reason %s, %s output tokens)" % (stop, use.get("output_tokens")))
+if len(text) > 60000:  # GitHub refuses comments over 65536 characters
+    text = text[:60000] + "\n\n> **Note:** this review was too long for one comment and is cut off."
 if stop == "max_tokens":
     text += chr(10) * 2 + "> **Note:** this review hit the output limit and is cut off. Re-run it, or review the remaining files by hand."
 text += "\n\n<sub>%s, %s in / %s out tokens. Read-only: nothing was run.</sub>" % (MODEL, use.get("input_tokens"), use.get("output_tokens"))
