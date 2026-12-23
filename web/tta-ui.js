@@ -43,6 +43,35 @@
       } catch (e) { return ''; }
     })(),
   };
+  // To compile the graphics engine, its loader copies the module (about 30 MB) into memory and then keeps that copy for good. Remember it here, so
+  // the game can let go of it once it has started (main.py calls dropEngineBytes). ?keepfiles on the address keeps everything, to compare.
+  T.keepFiles = /[?&]keepfiles/.test(location.search);
+  (() => {
+    const held = [];
+    const note = (src) => {
+      try {
+        const b = ArrayBuffer.isView(src) ? src.buffer : src;
+        if (b instanceof ArrayBuffer && src.byteLength > 15e6) held.push(b);
+      } catch (e) {}
+    };
+    try {
+      const W = WebAssembly;
+      W.Module = new Proxy(W.Module, { construct: (t, a, n) => { note(a[0]); return Reflect.construct(t, a, n); } });
+      for (const f of ['instantiate', 'compile']) { const real = W[f]; W[f] = function (src) { note(src); return real.apply(W, arguments); }; }
+    } catch (e) {}
+    T.dropEngineBytes = () => {
+      let n = 0;
+      for (const b of held) {
+        try {
+          const size = b.byteLength;
+          if (b.transfer) b.transfer(0); else new MessageChannel().port1.postMessage(0, [b]);      // (hands the memory away: older Safari has no transfer)
+          n += size;
+        } catch (e) {}
+      }
+      held.length = 0;
+      return n;
+    };
+  })();
 
   // ------------------------------------------------------------------ preferences
   const prefs = {

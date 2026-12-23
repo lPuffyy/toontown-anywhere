@@ -996,11 +996,40 @@ def TTA_mark(msg):
         pass
 
 
+def _free_leftovers():
+    """Let go of files that are only needed to start the engine. The browser build keeps its files in memory, so each of these costs memory all game."""
+    try:
+        import glob, os, sys, platform
+        page = platform.window.tta
+        if page.keepFiles:
+            return
+        freed = 0
+        pkg = os.path.dirname(sys.modules["panda3d"].__file__)
+        # The engine module is loaded: emptied, not removed, so that importing another part of panda3d later still finds it (by its file number).
+        for path in glob.glob(pkg + "/*.so"):
+            size = os.path.getsize(path)
+            if size > 10_000_000:
+                open(path, "wb").close()
+                freed += size
+        unused = glob.glob("/tmp/panda3d-*.whl")                                    # the installer the engine was unpacked from
+        unused += glob.glob(os.path.dirname(pkg) + "/pandac/input/*.in")            # descriptions of the C++ interface, for Panda's own tools
+        for name in ("panda", "panda-model", "panda-walk*", "teapot", "ripple"):    # Panda's sample models, which the game never loads
+            unused += glob.glob(pkg + "/models/%s.egg*" % name)
+        for path in unused:
+            freed += os.path.getsize(path)
+            os.remove(path)
+        copy = page.dropEngineBytes() if hasattr(page, "dropEngineBytes") else 0
+        print("web: freed %.0f MB of start-up files and %.0f MB of the engine loader's copy" % (freed / 1e6, float(copy or 0) / 1e6))
+    except BaseException:
+        print("web: could not free the start-up files", traceback.format_exc())
+
+
 async def main():
     # Keep frame helpers alive when the game resets its __main__ globals.
     _frame_sync_size = _sync_size
     _frame_anchor_hud = _anchor_hud
     _frame_debug_code = _run_debug_code
+    _frame_free_leftovers = _free_leftovers
     _aio = asyncio       # a local name: the browser runner can wipe this module's globals, and a lookup of `asyncio` then killed the frame pump (NameError)
     TTA.pyReady = True
     print("web: ready, waiting for the page to download the game files and sign in")
@@ -1208,6 +1237,8 @@ async def main():
                         _instrument_tasks(b)
                 except BaseException:
                     print("web: perf probes failed", traceback.format_exc())
+            if frames == 300:
+                _frame_free_leftovers()
             if frames % 600 == 0:
                 print("web: frames", frames)
             if len(_pf["dts"]) >= 300:
