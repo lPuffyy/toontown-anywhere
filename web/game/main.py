@@ -146,7 +146,8 @@ from panda3d.core import loadPrcFileData
 
 for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f",
              "connect-method native", "sync-video 0", "notify-level warning",
-             "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0"):       # the engine's cache clean-up checked everything every frame and grew to 10 ms a frame
+             "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0",       # the engine's cache clean-up checked everything every frame and grew to 10 ms a frame
+             "allow-incomplete-render 0"):       # a texture whose picture was let go (_drop_undrawn_textures) is read again before it is drawn, not shown blurred for a few frames first
     loadPrcFileData("", line)
 # The server runs in normal mode, so the game must too: dev mode makes the client ask the server for a cog factory's level spec (which a
 # normal server denies), run leak checks and call Python 2 code. "want-dev #f" alone is too late if the engine has already read the setting.
@@ -996,6 +997,30 @@ def TTA_mark(msg):
         pass
 
 
+def _drop_undrawn_textures(waiting):
+    """Let go of the decoded pictures of textures that have not been drawn.
+
+    An area loads every texture its building set could need, and only the ones that get drawn leave the game's memory (for
+    graphics memory). The rest stay decoded all the time the area is up. Panda reads a picture again from its file if the
+    texture is drawn after all. (Its own preload-textures setting is no use here: with it off, each model gets its own copy
+    of a shared texture, and graphics memory nearly doubles.)
+
+    waiting: what the last call found. Only textures that were waiting then too are dropped, so ones loaded a moment ago
+    get to be drawn first. Returns the new list and the bytes let go."""
+    from panda3d.core import TexturePool
+    found, freed = set(), 0
+    for tex in TexturePool.findAllTextures():
+        if not tex.hasRamImage() or not tex.getLoadedFromImage() or tex.getKeepRamImage() or tex.getFullpath().empty():
+            continue
+        key = tex.this
+        if key in waiting:
+            freed += tex.getRamImageSize()
+            tex.clearRamImage()
+        else:
+            found.add(key)
+    return found, freed
+
+
 def _free_leftovers():
     """Let go of files that are only needed to start the engine. The browser build keeps its files in memory, so each of these costs memory all game."""
     try:
@@ -1031,6 +1056,8 @@ async def main():
     _frame_anchor_hud = _anchor_hud
     _frame_debug_code = _run_debug_code
     _frame_free_leftovers = _free_leftovers
+    _frame_drop_undrawn = _drop_undrawn_textures
+    _keep_undrawn = "undrawn=1" in _q      # (?undrawn=1 on the address keeps them, to compare)
     _aio = asyncio       # a local name: the browser runner can wipe this module's globals, and a lookup of `asyncio` then killed the frame pump (NameError)
     TTA.pyReady = True
     print("web: ready, waiting for the page to download the game files and sign in")
@@ -1068,7 +1095,7 @@ async def main():
         loadPrcFileData("", "framebuffer-optional 1")
         print("web: smooth edges", "on (4x)" if _edges else "off")
         for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f", "connect-method native",
-                     "sync-video 0", "notify-level warning", "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0", "dna-path resources", "default-model-extension .bam",
+                     "sync-video 0", "notify-level warning", "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0", "allow-incomplete-render 0", "dna-path resources", "default-model-extension .bam",
                      "interpolate-frames 1",       # blend between an animation's frames (the toon animations are authored at 24 fps and look choppy without it)
                      "vertex-buffers 1", "aspect-ratio 0"):      # the game's own config turns vertex buffers OFF, which a browser (WebGL) cannot do
             loadPrcFileData("", line)
@@ -1175,6 +1202,7 @@ async def main():
             return "place=?"
 
     _tsweep = {"at": _time.perf_counter()}            # last sweep of unused textures
+    _undrawn = {"at": _time.perf_counter(), "waiting": set(), "on": not _keep_undrawn}
     _sf = {"n": 0}                                    # how many steps have raised
     _pf = {"last": None, "dts": [], "steps": []}      # frame timing: how long frames take, and how much of that is the game's own step
     while True:
@@ -1194,6 +1222,15 @@ async def main():
                             print("web: released %d unused textures" % _n)
                     except BaseException:
                         pass
+                if _undrawn["on"] and _t1 - _undrawn["at"] > 5.0:
+                    _undrawn["at"] = _t1
+                    try:
+                        _undrawn["waiting"], _n = _frame_drop_undrawn(_undrawn["waiting"])
+                        if _n > 1e6:
+                            print("web: dropped %.0f MB of textures that were not drawn" % (_n / 1e6))
+                    except BaseException:
+                        _undrawn["on"] = False
+                        print("web: could not drop undrawn textures", traceback.format_exc())
                 if _pf["last"] is not None:
                     _pf["dts"].append((_t0 - _pf["last"]) * 1000.0)
                 _pf["last"] = _t0

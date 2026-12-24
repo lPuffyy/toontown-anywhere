@@ -120,7 +120,7 @@
   // Everyone else is logged quietly: crash information, one device/sign-in line and a few startup stage timings.
   // No passwords, touches or ongoing frame timings are recorded. At most 400 lines per visit.
   let quietSent = 0, tbLeft = 0, lastQuiet = '';
-  const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
+  const QUIET_WANT = /AREA STUCK|Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
   function quietLog(m) {
     if (quietSent >= 400) return;
     let want = false;
@@ -153,7 +153,7 @@
     if (visit.lines.length > DL_LINES) visit.lines.shift();
     // Signs of a crash, for the question on the next sign-in screen. Ordinary play throws the odd traceback, so one alone
     // only counts when the visit ended soon after it.
-    if (/webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
+    if (/AREA STUCK|webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
     if (/Traceback|STEP FAILED|page error|unhandled/.test(m)) visit.errAt = Date.now();
     if (visit.fatal || /Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
     else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
