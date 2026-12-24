@@ -120,7 +120,7 @@
   // Everyone else is logged quietly: crash information, one device/sign-in line and a few startup stage timings.
   // No passwords, touches or ongoing frame timings are recorded. At most 400 lines per visit.
   let quietSent = 0, tbLeft = 0, lastQuiet = '';
-  const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
+  const QUIET_WANT = /AREA STUCK|Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
   function quietLog(m) {
     if (quietSent >= 400) return;
     let want = false;
@@ -153,7 +153,7 @@
     if (visit.lines.length > DL_LINES) visit.lines.shift();
     // Signs of a crash, for the question on the next sign-in screen. Ordinary play throws the odd traceback, so one alone
     // only counts when the visit ended soon after it.
-    if (/webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
+    if (/AREA STUCK|webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
     if (/Traceback|STEP FAILED|page error|unhandled/.test(m)) visit.errAt = Date.now();
     if (visit.fatal || /Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
     else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
@@ -196,7 +196,50 @@
   addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
   addEventListener('pageshow', () => { visit.closed = 0; });
   document.addEventListener('visibilitychange', dlSave);
-  addEventListener('webglcontextlost', () => plog('JS| webglcontextlost: the game picture was lost'), true);
+  // The phone can take the game's graphics away (short of memory, or the game was left in the background). The browser usually gives them
+  // back, and the engine then draws everything again by itself, so wait for that first. Offer Reload only if the picture stays away for
+  // GL_WAIT seconds with the game on screen, and take the card down if it returns after all.
+  const GL_WAIT = 8;
+  let glLost = null;                       // while the picture is gone: { card, title, msg, btn, timer, at, fatal }
+  const gameCanvas = (e) => { const cv = document.querySelector('canvas.emscripten'); return !!cv && e.target === cv; };
+  function showGlLost(fatal) {
+    if (glLost || !document.body) return;
+    const el = (tag, css, text) => { const n = document.createElement(tag); n.style.cssText = css; if (text) n.textContent = text; return n; };
+    const card = el('div', 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;');
+    const box = el('div', 'max-width:360px;background:#1e293b;border:2px solid rgba(255,255,255,0.18);border-radius:16px;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,0.45);');
+    const title = el('div', 'font-size:20px;font-weight:700;margin-bottom:8px;', 'Getting the picture back');
+    const msg = el('div', 'font-size:14px;line-height:1.45;color:rgba(255,255,255,0.85);', 'Your device paused the game graphics. This usually takes a few seconds.');
+    const btn = el('button', 'display:none;margin-top:18px;background:#2563eb;color:#fff;border:0;border-radius:10px;padding:12px 28px;font-size:16px;font-weight:700;cursor:pointer;', 'Reload');
+    btn.type = 'button';
+    btn.onclick = () => location.reload();
+    box.append(title, msg, btn);
+    card.appendChild(box);
+    document.body.appendChild(card);
+    let shown = 0;                         // seconds waited with the game on screen (a page in the background gets nothing back)
+    const timer = setInterval(() => {
+      if (document.hidden || ++shown < GL_WAIT) return;
+      clearInterval(timer);
+      plog('JS| the game picture is still gone after ' + GL_WAIT + ' s on screen, offering Reload');
+      title.textContent = 'The picture did not come back';
+      msg.textContent = 'Your device stopped the game graphics, usually because it is low on memory. Tap Reload to jump back in.';
+      btn.style.display = '';
+    }, 1000);
+    glLost = { card, timer, at: Date.now(), fatal };
+  }
+  addEventListener('webglcontextlost', (e) => {
+    const fatal = visit.fatal;
+    plog('JS| webglcontextlost: the game picture was lost');      // (counts the visit as ended badly, until the picture is back)
+    if (gameCanvas(e)) showGlLost(fatal);
+  }, true);
+  addEventListener('webglcontextrestored', (e) => {
+    if (!gameCanvas(e) || !glLost) return;
+    clearInterval(glLost.timer);
+    glLost.card.remove();
+    visit.fatal = glLost.fatal;
+    plog('JS| webglcontextrestored: the game picture returned after ' + ((Date.now() - glLost.at) / 1000).toFixed(1) + ' s');
+    glLost = null;
+    dlSave();
+  }, true);
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
   // closed within two minutes of an error. Asked once for each such visit.
   let crashAsked = false;
