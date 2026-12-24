@@ -520,19 +520,23 @@
   const LZ = T.lz = { files: 0, bytes: 0, saved: 0, blocks: 0, blockBytes: 0, ms: 0, hits: 0, slow: 0, maxMs: 0, errors: 0 };
   const lzCache = new Map(); let lzCacheBytes = 0;
   const lzPacks = new Map();              // pack address -> its saved copy as a Blob (on disk, not in memory)
-  function lzBlock(url, idx) {
+  // Text that starts with FF FE, FE FF or EF BB BF is always decoded as Unicode, whatever charset is asked for, which scrambles the whole block. So
+  // a saved block is read with one plain byte put in front of it, and a block from the server that comes back short is asked for again starting `lead` bytes earlier.
+  function lzBlock(url, idx, lead = 0) {
     const k = url + '|' + idx, hit = lzCache.get(k);
     if (hit) { LZ.hits++; lzCache.delete(k); lzCache.set(k, hit); return hit; }
     const t = performance.now();
-    const from = idx * LZ_BLOCK, saved = lzPacks.get(url);
+    const from = idx * LZ_BLOCK, saved = lzPacks.get(url), total = +(/[?]s=(\d+)$/.exec(url) || [])[1];
+    const size = Math.min(LZ_BLOCK, total - from), skip = saved ? 1 : lead;
     const x = new XMLHttpRequest();
-    const local = saved ? URL.createObjectURL(saved.slice(from, from + LZ_BLOCK)) : null;
+    const local = saved ? URL.createObjectURL(new Blob(['x', saved.slice(from, from + size)])) : null;
     try {
       x.open('GET', local || url, false);
-      if (!local) x.setRequestHeader('Range', 'bytes=' + from + '-' + (from + LZ_BLOCK - 1));
+      if (!local) x.setRequestHeader('Range', 'bytes=' + (from - lead) + '-' + (from + size - 1));
       x.overrideMimeType('text/plain; charset=x-user-defined');    // the only way a synchronous request on the main thread can return bytes
       x.send(null);
       if (local && x.status !== 200) throw new Error('status ' + x.status);
+      if (local && x.responseText.length !== size + skip) throw new Error('got ' + x.responseText.length + ' of ' + (size + skip) + ' bytes');
     } catch (e) {
       if (!local) { LZ.errors++; throw e; }
       plog('JS| mem the saved copy could not be read, asking the server instead: ' + e);
@@ -545,11 +549,16 @@
     if (local) LZ.saved++;
     else {
       // the positions were taken from the pack as it was at load time; a pack of another size on the server would give the wrong bytes
-      const want = /[?]s=(\d+)$/.exec(url), got = /\/(\d+)$/.exec(x.getResponseHeader('content-range') || '');
-      if (want && got && want[1] !== got[1]) { LZ.errors++; throw new Error(url + ' has changed on the server, reload the game'); }
+      const got = /\/(\d+)$/.exec(x.getResponseHeader('content-range') || '');
+      if (got && +got[1] !== total) { LZ.errors++; throw new Error(url + ' has changed on the server, reload the game'); }
     }
-    const s = x.responseText, b = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i) & 255;
+    const s = x.responseText;
+    if (s.length !== size + skip) {
+      if (from && lead < 4) return lzBlock(url, idx, lead + 1);
+      LZ.errors++; throw new Error('read of ' + url + ' gave ' + s.length + ' of ' + (size + skip) + ' bytes');
+    }
+    const b = new Uint8Array(size);
+    for (let i = 0; i < size; i++) b[i] = s.charCodeAt(i + skip) & 255;
     const ms = performance.now() - t;
     LZ.blocks++; LZ.blockBytes += b.length; LZ.ms += ms; if (ms > LZ.maxMs) LZ.maxMs = ms; if (ms > 50) LZ.slow++;
     lzCache.set(k, b); lzCacheBytes += b.length;
