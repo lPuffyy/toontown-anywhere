@@ -1,12 +1,13 @@
 """Passes the game's crashes on to the crash dashboard (https://github.com/DarthMDev/tt-anywhere-triage).
 
-It follows two kinds of log and changes neither:
+It reads these from the log folder and changes none of them:
 
     client.log                     lines the web page sends as "CRASH| {json}", one whole crash each (sendCrash in web/tta-ui.js)
     ai1, ai2, ai3 and ud .log      Python tracebacks printed by the districts and the UberDOG
+    shared/*.json                  logs that players sent with "Send log" or "Report Bug" (share_log in the fork's docker/auth_service.py)
 
-Player addresses are never sent, and neither is anything else from those logs: only the traceback and, for a player's crash, the
-browser, the screen size and the game version. Runs in its own container on the dashboard's network (see docs/OPERATIONS.md).
+Player addresses are never sent. Of a crash only the traceback goes and, for a player's, the browser, the screen size and the game version.
+A log that a player chose to send goes with their name and note, as it does to Discord. Runs in its own container on the dashboard's network (see docs/OPERATIONS.md).
 
     LOGS_DIR     the log folder, read only (default /logs)
     STATE_FILE   where it remembers how far it has read (default /state/state.json)
@@ -31,6 +32,7 @@ SERVERS = {"ai1": "Toon Valley", "ai2": "Giggle Grove", "ai3": "Silly Meadow", "
 PER_HOUR = 60                  # crashes taken from one address, or one server log, in an hour (anyone can send lines to client.log)
 MAX_WAITING = 500              # reports held while the dashboard is away; the oldest are dropped first
 CHUNK = 1024 * 1024
+LOG_TAIL = 200000               # characters kept of a log a player sent
 HEADER = "Traceback (most recent call last):"
 IP4 = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")
 IP6 = re.compile(r"\b(?:[0-9a-fA-F]{1,4}:){3,7}[0-9a-fA-F]{1,4}\b")
@@ -113,6 +115,14 @@ class Tracebacks:
         return None
 
 
+def system_of(ua):
+    for name, pattern in SYSTEMS:
+        m = re.search(pattern, ua)
+        if m:
+            return (name + " " + m.group(1).replace("_", ".")).strip()
+    return "Unknown"
+
+
 def server_report(name, traceback):
     # no game version is written in these logs, so the dashboard cannot tell a fixed server crash that came back
     return {"rawTraceback": clean(traceback), "clientVersion": "server", "osInfo": "Game server", "browserInfo": "None",
@@ -136,14 +146,42 @@ def client_report(line):
         return v if isinstance(v, str) and re.fullmatch(pattern, v) else "unknown"
 
     ua = match("ua", r"[ -~]{1,256}")                       # not cleaned of addresses: a browser's version (140.0.0.0) looks like one
-    system = "Unknown"
-    for name, pattern in SYSTEMS:
-        m = re.search(pattern, ua)
-        if m:
-            system = (name + " " + m.group(1).replace("_", ".")).strip()
-            break
-    return {"rawTraceback": clean(c["tb"][:20000]), "clientVersion": match("v", r"\d{4}\.\d\d\.\d\d-\d{4}"), "osInfo": system,
+    return {"rawTraceback": clean(c["tb"][:20000]), "clientVersion": match("v", r"\d{4}\.\d\d\.\d\d-\d{4}"), "osInfo": system_of(ua),
             "browserInfo": ua, "viewport": match("s", r"\d{1,5}x\d{1,5}")}
+
+
+def shared_report(c):
+    """The report for a log a player sent: an entry of its own, named after the player's note, with the end of the log attached. The crashes in
+    it are not counted again, because the page has already sent those by itself."""
+    if not isinstance(c, dict) or not all(isinstance(c.get(k), str) for k in ("who", "note", "text")):
+        return None
+    text = clean(c["text"])
+    note = " ".join(clean(c["note"]).split())[:200] or "no description"
+    r = {"rawTraceback": "PlayerReport: " + note, "consoleLogTail": text[-LOG_TAIL:] or None, "reporterTag": clean(c["who"])[:100] or None,
+         "clientVersion": "unknown"}
+    visits = re.findall(r"JS\| (?:log session started|session): (Mozilla/[ -~]{1,240}?) (\d{1,5}x\d{1,5}) gpu ", c["text"])
+    launcher = re.match(r"launcher ([\w.-]{1,20}) on (\w{1,20}) (\w{1,20})\n", c["text"])
+    if visits:
+        ua, r["viewport"] = visits[-1]
+        r["osInfo"], r["browserInfo"] = system_of(ua), ua
+    elif launcher:
+        r["osInfo"], r["browserInfo"] = " ".join(launcher.groups()[1:]), "Launcher " + launcher.group(1)
+    return r
+
+
+def shared_logs(last):
+    """The logs sent since the file named last, as (file name, report or None). The names start with the time, so they sort by it."""
+    folder = os.path.join(LOGS, "shared")
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and n > last)
+    except OSError:
+        return
+    for n in names:
+        try:
+            with open(os.path.join(folder, n), encoding="utf-8") as f:
+                yield n, shared_report(json.load(f))
+        except (OSError, ValueError):
+            yield n, None
 
 
 class Limit:
@@ -179,20 +217,20 @@ def send(report, key, tries):
 def load_state():
     try:
         s = json.load(open(STATE_FILE))
-        return s["places"], s["waiting"]
+        return s["places"], s["waiting"], s.get("shared", "")
     except (OSError, ValueError, KeyError, TypeError):
-        return {}, []
+        return {}, [], ""
 
 
-def save_state(tails, waiting):
+def save_state(tails, waiting, shared):
     tmp = STATE_FILE + ".new"
     with open(tmp, "w") as f:
-        json.dump({"places": {n: t.place for n, t in tails.items() if t.place}, "waiting": list(waiting)}, f)
+        json.dump({"places": {n: t.place for n, t in tails.items() if t.place}, "waiting": list(waiting), "shared": shared}, f)
     os.replace(tmp, STATE_FILE)
 
 
 def main():
-    places, waiting = load_state()
+    places, waiting, shared = load_state()
     waiting = collections.deque(waiting, MAX_WAITING)
     tails = {n: Tail(os.path.join(LOGS, n + ".log"), places.get(n)) for n in ["client"] + list(SERVERS)}
     finders = {n: Tracebacks() for n in SERVERS}
@@ -214,6 +252,9 @@ def main():
                         r = server_report(name, tb) if tb and limit.ok(name) else None
                     if r:
                         waiting.append(r)
+            for shared, r in shared_logs(shared):
+                if r:
+                    waiting.append(r)
             if waiting and time.time() >= next_send:
                 key = open(KEY_FILE).read().strip()
                 if send(waiting[0], key, tries):
@@ -223,9 +264,9 @@ def main():
                     tries += 1
                     wait = min(300, max(10, wait * 2))
                 next_send = time.time() + wait
-            state = ({n: t.place for n, t in tails.items()}, len(waiting))
+            state = ({n: t.place for n, t in tails.items()}, len(waiting), shared)
             if state != saved:
-                save_state(tails, waiting)
+                save_state(tails, waiting, shared)
                 saved = state
         except Exception as e:
             print("crash sender error:", type(e).__name__, e, flush=True)

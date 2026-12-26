@@ -36,7 +36,8 @@ touches, ordinary chat or screenshots. The server's word filter keeps a short re
 allowed (who said it, and what), so that repeat offenders can be muted and moderators can look into it. A report is kept only on that server and is read only by the game's developers when a bug is being looked at.
 The crashes themselves (the error message, the kind of phone and browser, the screen size and the game version) are also listed on a private
 page on that server that the developers use to track bugs. The sign-in name and address are not added to them, though the
-text of an error can happen to contain a name.
+text of an error can happen to contain a name. A log you send yourself with **Send log** goes to the developers with your
+name and note, on Discord and on that page.
 Opening the page with `?log=1` added to the address turns on a fuller log for that visit, which a player may be asked to use when a
 specific problem is being chased.
 
