@@ -364,7 +364,10 @@ The privacy note in the README tells players what is recorded: keep it in step w
 public address must stay behind Cloudflare Access.
 
 `ops/crash_sender.py` feeds it from its own container, `ot-crash`. It reads the `CRASH|` lines of `client.log` and the tracebacks in `ai1` to `ai3`
-and `ud.log`; it changes nothing there. No player address or sign-in name is added to a report. It is separate from the Discord crash
+and `ud.log`; it changes nothing there. No player address or sign-in name is added to a report.
+Logs that players send themselves ("Send log" on the sign-in screen, "Report Bug" in the launcher) go to Discord as before, and the sign-in
+service keeps the newest 50 in `data/logs/shared/`, from where they reach the dashboard too: each as a `PlayerReport` named after the player's
+note, with their name and the end of the log. It is separate from the Discord crash
 alerts (`ot-logs`), which stay as they are. Set-up on ts1 (once):
 
 ```
