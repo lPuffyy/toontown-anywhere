@@ -345,6 +345,10 @@ connections, one line about the device (browser, screen size) and one line with 
 visit; nothing else (no passwords, touches or frame timings). The page decides this (`quietLog` in `web/tta-ui.js`), so a
 change needs only a new page script, with no server restart.
 
+Each crash is also sent whole, as one line starting `CRASH|` (JSON: the traceback, the browser, the screen size and the game version),
+because lines sent one by one arrive out of order. The same crash is sent once per visit. The version is the date and time (UTC) the page or
+the game files were last published, for example `2026.12.26-1004`.
+
 The iOS app does the same for its own crashes: when a game start crashes (a signal or an uncaught exception) or never finishes, the app
 sends the end of that run's log (the app, iOS and device model, the game's output and the crash's backtrace) to the same file the next time
 it opens, as lines starting `IOSAPP|`. Lines that could hold the sign-in are dropped first. Nothing is sent after a normal run.
@@ -352,6 +356,29 @@ it opens, as lines starting `IOSAPP|`. Lines that could hold the sign-in are dro
 The file stops growing at 30 MB, and each address may send 6,000 lines an hour (see `docker/auth_service.py` in the fork); when the file is
 full nothing more is saved, so look at its size now and then and move it aside (`mv client.log client.log.old`) when it grows.
 The privacy note in the README tells players what is recorded: keep it in step with this.
+
+## The crash dashboard
+
+[tt-anywhere-triage](https://github.com/DarthMDev/tt-anywhere-triage) groups the crashes and keeps track of which are fixed. On ts1 it is in
+`/opt/tt-triage` (Compose project `tt-triage`, secrets in its `.env`) and listens on `127.0.0.1:3001` only. It has **no sign-in of its own**: the
+public address must stay behind Cloudflare Access.
+
+`ops/crash_sender.py` feeds it from its own container, `ot-crash`. It reads the `CRASH|` lines of `client.log` and the tracebacks in `ai1` to `ai3`
+and `ud.log`; it changes nothing there. No player address or sign-in name is added to a report. It is separate from the Discord crash
+alerts (`ot-logs`), which stay as they are. Set-up on ts1 (once):
+
+```
+sudo install -d -o 1000 -g 1000 -m 700 /opt/ot-live/crashsend
+sudo install -o 1000 -g 1000 -m 644 crash_sender.py /opt/ot-live/crashsend/
+sudo sh -c 'umask 077; sed -n "s/^INGEST_API_KEY=//p" /opt/tt-triage/.env > /opt/ot-live/crashsend/ingest_key; chown 1000:1000 /opt/ot-live/crashsend/ingest_key'
+sudo docker run -d --name ot-crash --restart unless-stopped --user 1000:1000 --network tt-triage_default --memory 128m \
+  --log-opt max-size=10m --log-opt max-file=3 \
+  -v /opt/ot-live/crashsend:/state -v /opt/ot-live/data/logs:/logs:ro python:3.9-slim python -u /state/crash_sender.py
+```
+
+It starts at the end of the logs the first time and remembers its place after that (`state.json`). To stop it: `sudo docker rm -f ot-crash`. The
+nightly update does not update this script; copy a new one there and `sudo docker restart ot-crash`. Server crashes carry no game version, so the
+dashboard cannot notice by itself that a fixed one came back.
 
 ## Test sessions with logging
 
