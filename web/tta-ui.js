@@ -253,9 +253,9 @@
   }
   addEventListener('webglcontextlost', (e) => {
     plog('JS| webglcontextlost: the game picture was lost');
-    sendCrash('WebGLContextLost: the game picture was lost');
     const cv = document.querySelector('canvas.emscripten');
     if (!cv || e.target !== cv) return;
+    sendCrash('WebGLContextLost: the game picture was lost');
     showGlLostOverlay();
   }, true);
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
