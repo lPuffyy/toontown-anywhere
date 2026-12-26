@@ -28,7 +28,7 @@ KEY_FILE = os.environ.get("KEY_FILE", "/state/ingest_key")
 POLL = float(os.environ.get("POLL_SECONDS", "2"))
 GAP = float(os.environ.get("SEND_GAP_SECONDS", "1.2"))      # the dashboard takes 60 reports a minute
 SERVERS = {"ai1": "Toon Valley", "ai2": "Giggle Grove", "ai3": "Silly Meadow", "ud": "UberDOG"}
-PER_HOUR = 60                  # crashes taken from one address in an hour (anyone can send lines to client.log)
+PER_HOUR = 60                  # crashes taken from one address, or one server log, in an hour (anyone can send lines to client.log)
 MAX_WAITING = 500              # reports held while the dashboard is away; the oldest are dropped first
 CHUNK = 1024 * 1024
 HEADER = "Traceback (most recent call last):"
@@ -54,6 +54,7 @@ class Tail:
         try:
             f = open(self.path, "rb")
         except OSError:
+            self.place = self.place or [0, 0]               # a log that appears later is read from its start
             return False
         st = os.fstat(f.fileno())
         if self.place is None:
@@ -146,7 +147,7 @@ def client_report(line):
 
 
 class Limit:
-    """No more than PER_HOUR crashes from one address in an hour. The addresses are only held in memory."""
+    """No more than PER_HOUR crashes from one address or server log in an hour. The addresses are only held in memory."""
 
     def __init__(self):
         self.hour, self.counts = 0, collections.Counter()
@@ -210,7 +211,7 @@ def main():
                         r = r if r and limit.ok(line.split(" ", 3)[2]) else None
                     else:
                         tb = finders[name].feed(line)
-                        r = tb and server_report(name, tb)
+                        r = server_report(name, tb) if tb and limit.ok(name) else None
                     if r:
                         waiting.append(r)
             if waiting and time.time() >= next_send:
