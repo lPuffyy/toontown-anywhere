@@ -119,20 +119,53 @@
   T.perfOn = LOGGING;            // the game times its tasks only in test sessions (see web/game/main.py)
   // Everyone else is logged quietly: crash information, one device/sign-in line and a few startup stage timings.
   // No passwords, touches or ongoing frame timings are recorded. At most 400 lines per visit.
-  let quietSent = 0, tbLeft = 0, lastQuiet = '';
+  let quietSent = 0, lastQuiet = '';
   const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
   function quietLog(m) {
     if (quietSent >= 400) return;
     let want = false;
-    if (m.indexOf('PY|') === 0) {
-      const t = m.slice(3).trim();
-      if (/Traceback \(most recent call last\)/.test(t)) { tbLeft = 150; want = true; }   // (the frame that failed comes last)
-      else if (tbLeft > 0) { want = true; tbLeft--; if (/^[A-Za-z_.]*(Error|Exception)\b/.test(t)) tbLeft = 0; }
-      else if (QUIET_WANT.test(t)) want = true;
-    } else if (/^JS\| (page error|unhandled|console\.error|session)/.test(m)) want = true;
+    if (m.indexOf('PY|') === 0) want = QUIET_WANT.test(m.slice(3).trim());     // (a traceback's own lines go in one piece: see crashLine)
+    else if (/^JS\| (page error|unhandled|console\.error|session)/.test(m)) want = true;
     if (!want || m === lastQuiet) return;
     lastQuiet = m; quietSent++;
     try { navigator.sendBeacon('/__log', m); } catch (e) {}
+  }
+  // Each crash is also sent whole, as one "CRASH| {json}" line: lines sent one by one arrive out of order. The server keeps 1,500 characters
+  // of a line, so the oldest calls are left out when it is longer. The same crash is sent once per visit, and at most 40 different ones.
+  // ops/crash_sender.py passes these on to the crash dashboard.
+  const CRASH_MAX = 1400, crashSeen = new Set();
+  let gameVer = 0, tbLines = null;                  // gameVer: when the page or the game files were last published, whichever is later (ms)
+  try { gameVer = 1000 * ((document.querySelector('script[src*="tta-ui.js"]').src.match(/[?&]v=(\d{10})\b/) || [])[1] || 0); } catch (e) {}
+  T.notePublished = (when) => { const t = Date.parse(when || ''); if (t > gameVer) gameVer = t; };
+  function sendCrash(text) {
+    try {
+      const lines = String(text).split('\n').filter((l) => l.trim() && !/^\s*[\^~]+\s*$/.test(l))
+        .map((l) => l.replace(/\/data\/data\/(game_ot\/assets|org\.python\/assets\/build\/env)\//, '').slice(0, 300));
+      const key = lines.join('\n').replace(/\d+/g, '#');
+      if (!lines.length || crashSeen.has(key) || crashSeen.size >= 40) return;
+      crashSeen.add(key);
+      const iso = gameVer ? new Date(gameVer).toISOString() : '';          // 2026-12-26T10:04 becomes 2026.12.26-1004
+      const pack = () => 'CRASH| ' + JSON.stringify({ v: iso && iso.slice(0, 10).replace(/-/g, '.') + '-' + iso.slice(11, 16).replace(':', ''),
+        ua: navigator.userAgent.slice(0, 250), s: innerWidth + 'x' + innerHeight, tb: lines.join('\n') });
+      const py = /^Traceback/.test(lines[0]);        // Python's newest call is at the end, JavaScript's at the start
+      while (pack().length > CRASH_MAX && lines.length > 2) lines.splice(py ? 1 : lines.length - 1, 1);
+      while (py && lines.length > 2 && !/^\s*File "/.test(lines[1])) lines.splice(1, 1);        // (do not start with half a call)
+      navigator.sendBeacon('/__log', pack());
+    } catch (e) {}
+  }
+  function crashLine(l) {                           // every line the game prints: collects a traceback until its last line, the error itself
+    if (/Traceback \(most recent call last\):/.test(l)) { tbLines = ['Traceback (most recent call last):']; return; }
+    if (!tbLines || !l.trim()) return;
+    tbLines.push(l);
+    if (!/^\s/.test(l) || tbLines.length > 400) { const t = tbLines; tbLines = null; sendCrash(t.join('\n')); }
+  }
+  function crashJs(e, message, where) {             // a page error; the browser's stack has the message in it only on some browsers
+    // (the dashboard takes a leading "Error:" for a log level, but knows "Uncaught Error:")
+    const head = e && e.name && e.message !== undefined ? (e.name === 'Error' ? 'Uncaught Error' : e.name) + ': ' + e.message : message;
+    const stack = String((e && e.stack) || where || '').split('\n').filter((l) => /^\s*at\s|@/.test(l) && l !== head)
+      .map((l) => l.replace(/\?[^\s:)]*/g, ''));                  // (no address parameters)
+    if (/^Script error\.?$/.test(head) && !stack.length) return;           // another site's script: nothing to go on
+    sendCrash([String(head).split('\n')[0]].concat(stack).join('\n'));
   }
   // A copy of the log also stays on this device: the last few visits, so what happened is still there after a crash or a grey
   // screen. The whole copy is only sent anywhere when the player presses "Send log" on the sign-in screen.
@@ -222,6 +255,7 @@
     plog('JS| webglcontextlost: the game picture was lost');
     const cv = document.querySelector('canvas.emscripten');
     if (!cv || e.target !== cv) return;
+    sendCrash('WebGLContextLost: the game picture was lost');
     showGlLostOverlay();
   }, true);
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
@@ -247,12 +281,14 @@
   }
   T.plog = plog;
   {
-    addEventListener('error', (e) => plog('JS| page error: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')));
-    addEventListener('unhandledrejection', (e) => plog('JS| unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+    addEventListener('error', (e) => { plog('JS| page error: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+      crashJs(e.error, e.message, e.filename ? 'at ' + e.filename.replace(/\?.*/, '') + ':' + e.lineno + ':' + (e.colno || 0) : ''); });
+    addEventListener('unhandledrejection', (e) => { plog('JS| unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason));
+      crashJs(e.reason, 'UnhandledRejection: ' + (e.reason && e.reason.message || e.reason)); });
     (LOGGING ? ['error', 'warn'] : ['error']).forEach((lv) => { const o = console[lv]; console[lv] = function () { o.apply(console, arguments); try { plog('JS| console.' + lv + ': ' + Array.prototype.slice.call(arguments).map(String).join(' ').slice(0, 600)); } catch (e) {} }; });
     plog((LOGGING ? 'JS| log session started: ' : 'JS| session: ') + navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' gpu ' + (T.gpu || '?') + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // (the direct route is decided a moment later: see "JS| route")
   }
-  const _cl = console.log; console.log = function () { _cl.apply(console, arguments); try { const m = String(arguments[0]); if (m.indexOf('PY|') === 0) { plog(m); T.lastPy = m.slice(3).trim().slice(0, 140); if (T.areaMem) T.areaMem(m); } } catch (e) {} };
+  const _cl = console.log; console.log = function () { _cl.apply(console, arguments); try { const m = String(arguments[0]); if (m.indexOf('PY|') === 0) { plog(m); crashLine(m.slice(4)); T.lastPy = m.slice(3).trim().slice(0, 140); if (T.areaMem) T.areaMem(m); } } catch (e) {} };
   let installUp = false;
   let kbHold = false;             // in game, the keyboard must not resize the game's window
   const SAFE = { t: 0, b: 0, l: 0, r: 0 };
@@ -771,7 +807,9 @@
     setStatus('Checking game files...', '', 0);
     const base = prefs.base;
     const manifestAt = performance.now();
-    const packs = await (await fetch(base + '/packs.json?t=' + Date.now(), { cache: 'no-store' })).json();
+    const manifest = await fetch(base + '/packs.json?t=' + Date.now(), { cache: 'no-store' });
+    T.notePublished(manifest.headers.get('Last-Modified'));
+    const packs = await manifest.json();
     const total = packs.reduce((a, p) => a + p[1], 0);
     plog('JS| startup manifest ms=' + Math.round(performance.now() - manifestAt) + ' packs=' + packs.length + ' zipMB=' + Math.round(total / 1e6));
     let got = 0, done = 0;
