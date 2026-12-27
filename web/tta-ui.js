@@ -226,13 +226,24 @@
     try { await navigator.clipboard.writeText(text); btn.textContent = 'Log copied'; return; } catch (e) {}
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
-  addEventListener('pagehide', () => { visit.closed = 1; dlSave(); });
+  addEventListener('pagehide', () => {
+    if (glLost) reportUnrecoveredGlLost('pagehide while lost');
+    visit.closed = 1;
+    dlSave();
+  });
   addEventListener('pageshow', () => { visit.closed = 0; });
   document.addEventListener('visibilitychange', dlSave);
   let glLostOverlay = null;
   let glLost = false;
+  let glLostReported = false;
   let glLostTimer = null;
   const GL_RESTORE_GRACE_MS = 2500;
+  function reportUnrecoveredGlLost(reason) {
+    if (glLostReported) return;
+    glLostReported = true;
+    plog('JS| webglcontextlost: unrecovered (' + reason + ')');
+    sendCrash('WebGLContextLost: the game picture was lost');
+  }
   function hideGlLostOverlay() {
     if (glLostOverlay) { glLostOverlay.remove(); glLostOverlay = null; }
   }
@@ -241,8 +252,7 @@
   }
   function showGlLostOverlay() {
     if (glLostOverlay || !document.body) return;
-    plog('JS| webglcontextlost: unrecovered, showing reload overlay');
-    sendCrash('WebGLContextLost: the game picture was lost');
+    reportUnrecoveredGlLost('showing reload overlay');
     glLostOverlay = document.createElement('div');
     glLostOverlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;';
     const card = document.createElement('div');
@@ -285,6 +295,7 @@
     plog('JS| webglcontextrestored: the game picture returned' + (isGame ? '' : ' (non-game canvas)'));
     if (!isGame) return;
     glLost = false;
+    glLostReported = false;
     clearGlLostTimer();
     hideGlLostOverlay();
   }, true);
