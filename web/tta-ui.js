@@ -186,7 +186,7 @@
     if (visit.lines.length > DL_LINES) visit.lines.shift();
     // Signs of a crash, for the question on the next sign-in screen. Ordinary play throws the odd traceback, so one alone
     // only counts when the visit ended soon after it.
-    if (/webglcontextlost|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
+    if (/webglcontextlost: unrecovered|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
     if (/Traceback|STEP FAILED|page error|unhandled/.test(m)) visit.errAt = Date.now();
     if (visit.fatal || /Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
     else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
@@ -230,8 +230,19 @@
   addEventListener('pageshow', () => { visit.closed = 0; });
   document.addEventListener('visibilitychange', dlSave);
   let glLostOverlay = null;
+  let glLost = false;
+  let glLostTimer = null;
+  const GL_RESTORE_GRACE_MS = 2500;
+  function hideGlLostOverlay() {
+    if (glLostOverlay) { glLostOverlay.remove(); glLostOverlay = null; }
+  }
+  function clearGlLostTimer() {
+    if (glLostTimer) { clearTimeout(glLostTimer); glLostTimer = null; }
+  }
   function showGlLostOverlay() {
     if (glLostOverlay || !document.body) return;
+    plog('JS| webglcontextlost: unrecovered, showing reload overlay');
+    sendCrash('WebGLContextLost: the game picture was lost');
     glLostOverlay = document.createElement('div');
     glLostOverlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;';
     const card = document.createElement('div');
@@ -251,13 +262,37 @@
     glLostOverlay.appendChild(card);
     document.body.appendChild(glLostOverlay);
   }
+  function scheduleGlLostCheck() {
+    clearGlLostTimer();
+    if (!glLost || document.hidden) return;
+    glLostTimer = setTimeout(() => {
+      glLostTimer = null;
+      if (glLost && !document.hidden) showGlLostOverlay();
+    }, GL_RESTORE_GRACE_MS);
+  }
   addEventListener('webglcontextlost', (e) => {
-    plog('JS| webglcontextlost: the game picture was lost');
     const cv = document.querySelector('canvas.emscripten');
-    if (!cv || e.target !== cv) return;
-    sendCrash('WebGLContextLost: the game picture was lost');
-    showGlLostOverlay();
+    const isGame = !!(cv && e.target === cv);
+    plog('JS| webglcontextlost: the game picture was lost' + (document.hidden ? ' (hidden)' : ' (visible)') + (isGame ? '' : ' (non-game canvas)'));
+    if (!isGame) return;
+    e.preventDefault();
+    glLost = true;
+    scheduleGlLostCheck();
   }, true);
+  addEventListener('webglcontextrestored', (e) => {
+    const cv = document.querySelector('canvas.emscripten');
+    const isGame = !!(cv && e.target === cv);
+    plog('JS| webglcontextrestored: the game picture returned' + (isGame ? '' : ' (non-game canvas)'));
+    if (!isGame) return;
+    glLost = false;
+    clearGlLostTimer();
+    hideGlLostOverlay();
+  }, true);
+  document.addEventListener('visibilitychange', () => {
+    if (!glLost) return;
+    if (document.hidden) clearGlLostTimer();
+    else scheduleGlLostCheck();
+  });
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
   // closed within two minutes of an error. Asked once for each such visit.
   let crashAsked = false;
