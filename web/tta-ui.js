@@ -226,8 +226,8 @@
     try { await navigator.clipboard.writeText(text); btn.textContent = 'Log copied'; return; } catch (e) {}
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   }
-  addEventListener('pagehide', () => {
-    if (glLost) reportUnrecoveredGlLost('pagehide while lost');
+  addEventListener('pagehide', (e) => {
+    if (glLost && !e.persisted) reportUnrecoveredGlLost('pagehide while lost');
     visit.closed = 1;
     dlSave();
   });
@@ -237,7 +237,11 @@
   let glLost = false;
   let glLostReported = false;
   let glLostTimer = null;
+  let glVerifying = false;
+  let glVerifyTimer = null;
+  let glVerifyCleanup = null;
   const GL_RESTORE_GRACE_MS = 2500;
+  const GL_VERIFY_MS = 1500;
   function reportUnrecoveredGlLost(reason) {
     if (glLostReported) return;
     glLostReported = true;
@@ -250,9 +254,17 @@
   function clearGlLostTimer() {
     if (glLostTimer) { clearTimeout(glLostTimer); glLostTimer = null; }
   }
-  function showGlLostOverlay() {
+  function clearGlVerifyTimer() {
+    if (glVerifyTimer) { clearTimeout(glVerifyTimer); glVerifyTimer = null; }
+  }
+  function stopGlRestoreCheck() {
+    clearGlVerifyTimer();
+    if (glVerifyCleanup) { const fn = glVerifyCleanup; glVerifyCleanup = null; fn(); }
+    glVerifying = false;
+  }
+  function showGlLostOverlay(reason) {
     if (glLostOverlay || !document.body) return;
-    reportUnrecoveredGlLost('showing reload overlay');
+    reportUnrecoveredGlLost(reason || 'showing reload overlay');
     glLostOverlay = document.createElement('div');
     glLostOverlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.92);display:flex;align-items:center;justify-content:center;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#fff;text-align:center;';
     const card = document.createElement('div');
@@ -280,12 +292,70 @@
       if (glLost && !document.hidden) showGlLostOverlay();
     }, GL_RESTORE_GRACE_MS);
   }
+  function scheduleGlVerifyTimeout() {
+    clearGlVerifyTimer();
+    if (!glVerifying || document.hidden) return;
+    glVerifyTimer = setTimeout(() => {
+      glVerifyTimer = null;
+      if (glVerifying && !document.hidden) {
+        stopGlRestoreCheck();
+        showGlLostOverlay('post-restore render check failed');
+      }
+    }, GL_VERIFY_MS);
+  }
+  function startGlRestoreCheck(cv) {
+    stopGlRestoreCheck();
+    const gl = cv && cv.GLctxObject && cv.GLctxObject.GLctx;
+    if (!gl || (gl.isContextLost && gl.isContextLost())) {
+      showGlLostOverlay('post-restore context unavailable');
+      return;
+    }
+    glVerifying = true;
+    const names = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'];
+    const patched = [];
+    let lastCheck = 0;
+    glVerifyCleanup = () => {
+      for (const p of patched) {
+        if (p.hadOwn) gl[p.name] = p.orig;
+        else delete gl[p.name];
+      }
+    };
+    for (const name of names) {
+      if (typeof gl[name] !== 'function') continue;
+      const hadOwn = Object.prototype.hasOwnProperty.call(gl, name);
+      const orig = gl[name];
+      patched.push({ name, hadOwn, orig });
+      gl[name] = function () {
+        const res = orig.apply(this, arguments);
+        const now = Date.now();
+        if (glVerifying && now - lastCheck >= 100) {
+          lastCheck = now;
+          let ok = false;
+          try {
+            const lost = gl.isContextLost && gl.isContextLost();
+            const prog = !lost ? gl.getParameter(gl.CURRENT_PROGRAM) : null;
+            ok = !!(!lost && prog && gl.isProgram(prog) && gl.getError() === 0);
+          } catch (err) { ok = false; }
+          if (ok) {
+            stopGlRestoreCheck();
+            glLost = false;
+            glLostReported = false;
+            hideGlLostOverlay();
+            plog('JS| webglcontextrestored: verified drawing');
+          }
+        }
+        return res;
+      };
+    }
+    scheduleGlVerifyTimeout();
+  }
   addEventListener('webglcontextlost', (e) => {
     const cv = document.querySelector('canvas.emscripten');
     const isGame = !!(cv && e.target === cv);
     plog('JS| webglcontextlost: the game picture was lost' + (document.hidden ? ' (hidden)' : ' (visible)') + (isGame ? '' : ' (non-game canvas)'));
     if (!isGame) return;
     e.preventDefault();
+    stopGlRestoreCheck();
     glLost = true;
     scheduleGlLostCheck();
   }, true);
@@ -294,14 +364,13 @@
     const isGame = !!(cv && e.target === cv);
     plog('JS| webglcontextrestored: the game picture returned' + (isGame ? '' : ' (non-game canvas)'));
     if (!isGame) return;
-    glLost = false;
-    glLostReported = false;
     clearGlLostTimer();
-    hideGlLostOverlay();
+    startGlRestoreCheck(cv);
   }, true);
   document.addEventListener('visibilitychange', () => {
     if (!glLost) return;
-    if (document.hidden) clearGlLostTimer();
+    if (document.hidden) { clearGlLostTimer(); clearGlVerifyTimer(); }
+    else if (glVerifying) scheduleGlVerifyTimeout();
     else scheduleGlLostCheck();
   });
   // Did the visit before this one end badly? A lost picture or a stuck game, a page that died while on screen, or one
