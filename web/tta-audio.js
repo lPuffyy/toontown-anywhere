@@ -73,9 +73,9 @@
       held.length = 0;
       pool.forEach((sl) => { if (!sl.el.paused) { held.push(sl.el); sl.el.pause(); } });
       if (keep) keep.pause();
-      if (ctx) ctx.suspend();
+      if (ctx) ctx.suspend().catch((e) => log('suspend failed ' + e));
     } else {
-      if (ctx) ctx.resume();
+      if (ctx) ctx.resume().catch((e) => log('resume failed ' + e));
       if (keep) keep.play().catch(() => {});
       held.forEach((el) => el.play().catch(() => {}));
       held.length = 0;
@@ -139,7 +139,9 @@
       r.channelData.forEach((ch, i) => b.getChannelData(i).set(ch));
       return b;
     });
-    sfxQ = job.catch(() => { sfxDec = null; });
+    sfxQ = job.catch(() => {
+      if (sfxDec) { try { sfxDec.free(); } catch (e) {} sfxDec = null; }
+    });
     return job;
   }
   A.jsogg = { decode: jsDecode, force: () => { jsOgg = true; } };      // (for tests)
