@@ -280,8 +280,10 @@
     dn++; try { new Image().src = '/__d?' + encodeURIComponent(m) + '&r=' + Date.now(); } catch (e) {}
   }
   T.plog = plog;
+  let wasmDead = false;
   {
-    addEventListener('error', (e) => { plog('JS| page error: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
+    addEventListener('error', (e) => { if (/memory access out of bounds|Aborted\(/.test(String(e.message || (e.error && e.error.message) || ''))) wasmDead = true;
+      plog('JS| page error: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
       crashJs(e.error, e.message, e.filename ? 'at ' + e.filename.replace(/\?.*/, '') + ':' + e.lineno + ':' + (e.colno || 0) : ''); });
     addEventListener('unhandledrejection', (e) => { plog('JS| unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason));
       crashJs(e.reason, 'UnhandledRejection: ' + (e.reason && e.reason.message || e.reason)); });
@@ -2042,14 +2044,15 @@
     return textOn || !!(a && a !== tin && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable || a.getAttribute('role') === 'textbox'));
   }
   function sendKey(type, code, e) {
-    if (!KEYINFO[code]) return;
+    if (wasmDead || T.exiting || !KEYINFO[code]) return;
+    const cv = document.querySelector('canvas.emscripten');
+    if (!cv) return;
     const [key, kc] = KEYINFO[code];
     const down = type === 'keydown';
     const ev = new KeyboardEvent(type, { key, code, keyCode: kc, which: kc, repeat: !!(e && e.repeat), bubbles: true, cancelable: true,
       ctrlKey: (code === 'ControlLeft' && down) || !!(e && e.ctrlKey), altKey: (code === 'AltLeft' && down) || !!(e && e.altKey), shiftKey: !!(e && e.shiftKey) });
     try { Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); } catch (err) {}
     ev.ttaMade = true;
-    const cv = document.querySelector('canvas.emscripten') || document;
     try { cv.dispatchEvent(ev); } catch (err) { plog('JS| key send failed ' + err); }
   }
   function onKey(e) {
@@ -2083,6 +2086,10 @@
   // thinks it is still held or has lost the keyboard, and the toon cannot move when the player comes back.
   const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'AltLeft'];
   function releaseAll() {
+    if (wasmDead || T.exiting || hud.style.display === 'none') {
+      Object.keys(heldKeys).forEach((c) => { delete heldKeys[c]; });
+      return;
+    }
     Object.keys(heldKeys).forEach((c) => { sendKey('keyup', heldKeys[c]); delete heldKeys[c]; });
     MOVE_KEYS.forEach((c) => sendKey('keyup', c));
   }

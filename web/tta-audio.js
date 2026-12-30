@@ -127,10 +127,13 @@
     vorbisLib().catch(() => {});
   }
   const isOgg = (ab) => ab.byteLength > 4 && new Uint8Array(ab, 0, 4).join() === '79,103,103,83';     // "OggS"
-  let sfxDec = null, sfxQ = Promise.resolve();
+  let sfxDec = null, sfxQ = Promise.resolve(), jsOggOomUntil = 0;
+  const isOom = (e) => e instanceof RangeError || /out of memory/i.test(String(e && e.message || e));
   // a whole short sound -> an AudioBuffer (decoded one at a time on one shared decoder)
   function jsDecode(ab) {
+    if (Date.now() < jsOggOomUntil) return Promise.reject(new Error('vorbis decoder paused after OOM'));
     const job = sfxQ.then(async () => {
+      if (Date.now() < jsOggOomUntil) throw new Error('vorbis decoder paused after OOM');
       if (!sfxDec) { const L = await vorbisLib(); const d = new L.OggVorbisDecoder(); await d.ready; sfxDec = d; }
       const r = await sfxDec.decodeFile(new Uint8Array(ab));
       await sfxDec.reset();
@@ -139,8 +142,9 @@
       r.channelData.forEach((ch, i) => b.getChannelData(i).set(ch));
       return b;
     });
-    sfxQ = job.catch(() => {
-      if (sfxDec) { try { sfxDec.free(); } catch (e) {} sfxDec = null; }
+    sfxQ = job.catch((e) => {
+      if (isOom(e)) jsOggOomUntil = Date.now() + 60000;
+      if (sfxDec) { try { sfxDec.free(); } catch (err) {} sfxDec = null; }
     });
     return job;
   }
@@ -149,11 +153,15 @@
   // music: decode ~3 seconds of the file at a time and queue it a few seconds ahead of what is playing
   const CHUNK = 48 * 1024, AHEAD = 6;
   async function jsMusic(v, path, vol, loop, offset) {
+    if (Date.now() < jsOggOomUntil) return;
     const c = context(); if (!c) return;
     const ab = await fileBuffer(path); if (v.dead) return;
     const u8 = new Uint8Array(ab);
     const L = await vorbisLib(); if (v.dead) return;
-    const dec = new L.OggVorbisDecoder(); await dec.ready; if (v.dead) { dec.free(); return; }
+    let dec;
+    try { dec = new L.OggVorbisDecoder(); await dec.ready; }
+    catch (e) { if (isOom(e)) jsOggOomUntil = Date.now() + 60000; throw e; }
+    if (v.dead) { dec.free(); return; }
     v.dec = dec; v.srcs = new Set();
     const g = c.createGain(); g.gain.value = vol; g.connect(master); v.gain = g;
     let pos = 0, nextT = 0, skip = Math.max(0, offset || 0), eof = false, plays = 0, busy = false;

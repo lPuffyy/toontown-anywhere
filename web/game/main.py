@@ -908,9 +908,11 @@ def _install_chat_click_fallback(b, _builtins=builtins, _tb=traceback, _click_co
 
     def on_mouse1(_builtins=_builtins, _tb=_tb):
         try:
+            local = getattr(_builtins, "localAvatar", None)
+            if local is None:
+                return
             from otp.avatar.Avatar import Avatar
             from direct.task import Task
-            local = getattr(_builtins, "localAvatar", None)
             candidates = list(Avatar.ActiveAvatars)
             try:
                 candidates.extend(b.cr.doId2do.values())
