@@ -2325,6 +2325,7 @@
     }
     const isGame = (t) => t && t.classList && t.classList.contains('emscripten');
     function fire(type, e, buttons) {
+      if (wasmDead || T.exiting) return;
       const cv = document.querySelector('canvas.emscripten'); if (!cv) return;
       cv.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: e.clientX, clientY: e.clientY,
         screenX: e.screenX, screenY: e.screenY, button: 0, buttons: buttons !== undefined ? buttons : (type === 'mouseup' ? 0 : 1) }));
