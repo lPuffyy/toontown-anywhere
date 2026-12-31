@@ -760,7 +760,6 @@ _DOM.DirectOptionMenu.__init__ = _dom_init
 # Keep the game's own on-screen items (chat buttons, laff meter, book, FPS) inside the phone's safe area (notch, rounded corners,
 # home bar). The layout code is shared with the native apps (hud.py); the page tells it how big the safe area is.
 import hud
-builtins._tta_hud_module = hud
 hud.install(ShowBase, lambda: (float(TTA.safeL), float(TTA.safeR), float(TTA.safeT), float(TTA.safeB), float(TTA.vh)))
 
 
@@ -838,7 +837,6 @@ _A43 = 4.0 / 3.0
 
 
 _PERF = {"slow": [], "gc": []}
-builtins._tta_perf = _PERF
 
 
 def _install_perf_probes(b, _perf=_PERF, _tb=traceback):
@@ -965,8 +963,6 @@ def _poll_chat_click_fallback(b, _click_count=_web_mouse_click_count):
 
 def _sync_size(b, _tta=TTA, _wp=WindowProperties, _tb=traceback, _install=_install_chat_click_fallback, _poll=_poll_chat_click_fallback):
     try:
-        if _tta is None:
-            return
         w, h = int(_tta.winW), int(_tta.winH)
         _install(b)
         _poll(b)

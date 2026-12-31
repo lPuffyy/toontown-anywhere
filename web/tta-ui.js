@@ -285,7 +285,10 @@
     addEventListener('error', (e) => { if (/memory access out of bounds|Aborted\(/.test(String(e.message || (e.error && e.error.message) || ''))) wasmDead = true;
       plog('JS| page error: ' + e.message + ' @ ' + (e.filename || '') + ':' + (e.lineno || ''));
       crashJs(e.error, e.message, e.filename ? 'at ' + e.filename.replace(/\?.*/, '') + ':' + e.lineno + ':' + (e.colno || 0) : ''); });
-    addEventListener('unhandledrejection', (e) => { plog('JS| unhandled rejection: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason));
+    addEventListener('unhandledrejection', (e) => {
+      const reason = String((e.reason && (e.reason.stack || e.reason.message)) || e.reason || '');
+      if (/memory access out of bounds|Aborted\(/.test(reason)) wasmDead = true;
+      plog('JS| unhandled rejection: ' + reason);
       crashJs(e.reason, 'UnhandledRejection: ' + (e.reason && e.reason.message || e.reason)); });
     (LOGGING ? ['error', 'warn'] : ['error']).forEach((lv) => { const o = console[lv]; console[lv] = function () { o.apply(console, arguments); try { plog('JS| console.' + lv + ': ' + Array.prototype.slice.call(arguments).map(String).join(' ').slice(0, 600)); } catch (e) {} }; });
     plog((LOGGING ? 'JS| log session started: ' : 'JS| session: ') + navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight + ' gpu ' + (T.gpu || '?') + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // (the direct route is decided a moment later: see "JS| route")
@@ -2086,7 +2089,7 @@
   // thinks it is still held or has lost the keyboard, and the toon cannot move when the player comes back.
   const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'AltLeft'];
   function releaseAll() {
-    if (wasmDead || T.exiting || hud.style.display === 'none') {
+    if (wasmDead || T.exiting) {
       Object.keys(heldKeys).forEach((c) => { delete heldKeys[c]; });
       return;
     }

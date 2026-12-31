@@ -128,7 +128,7 @@
   }
   const isOgg = (ab) => ab.byteLength > 4 && new Uint8Array(ab, 0, 4).join() === '79,103,103,83';     // "OggS"
   let sfxDec = null, sfxQ = Promise.resolve(), jsOggOomUntil = 0;
-  const isOom = (e) => e instanceof RangeError || /out of memory/i.test(String(e && e.message || e));
+  const isOom = (e) => /out of memory/i.test(String(e && e.message || e)) || (e instanceof RangeError && /memory|alloc/i.test(String(e.message || e)));
   // a whole short sound -> an AudioBuffer (decoded one at a time on one shared decoder)
   function jsDecode(ab) {
     if (Date.now() < jsOggOomUntil) return Promise.reject(new Error('vorbis decoder paused after OOM'));
@@ -153,7 +153,16 @@
   // music: decode ~3 seconds of the file at a time and queue it a few seconds ahead of what is playing
   const CHUNK = 48 * 1024, AHEAD = 6;
   async function jsMusic(v, path, vol, loop, offset) {
-    if (Date.now() < jsOggOomUntil) return;
+    const waitMs = jsOggOomUntil - Date.now();
+    if (waitMs > 0) {
+      v.timer = setTimeout(() => {
+        v.timer = null;
+        if (!v.dead && voices.get(v.id) === v) {
+          jsMusic(v, path, vol, loop, offset).catch((e) => complain('music failed ' + path + ' ' + e));
+        }
+      }, Math.max(250, waitMs));
+      return;
+    }
     const c = context(); if (!c) return;
     const ab = await fileBuffer(path); if (v.dead) return;
     const u8 = new Uint8Array(ab);
@@ -191,7 +200,7 @@
             else eof = true;
           }
         }
-      } catch (e) { complain('music decode failed ' + path + ' ' + e); v.dead = true; }
+      } catch (e) { if (isOom(e)) jsOggOomUntil = Date.now() + 60000; complain('music decode failed ' + path + ' ' + e); v.dead = true; }
       busy = false;
       if (!v.dead && !eof) v.timer = setTimeout(pump, 400);
     }
