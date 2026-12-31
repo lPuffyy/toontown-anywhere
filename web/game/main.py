@@ -975,8 +975,7 @@ def _sync_size(b, _tta=TTA, _wp=WindowProperties, _tb=traceback, _install=_insta
             props.setSize(w, h)
             b.win.requestProperties(props)
     except BaseException:
-        if _tb is not None:
-            print("web: size sync failed", _tb.format_exc())
+        print("web: size sync failed", _tb.format_exc())
 
 
 def _run_debug_code(_tta=TTA, _last=_last_code, _tb=traceback):

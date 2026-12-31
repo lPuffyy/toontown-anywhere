@@ -169,7 +169,11 @@
     const L = await vorbisLib(); if (v.dead) return;
     let dec;
     try { dec = new L.OggVorbisDecoder(); await dec.ready; }
-    catch (e) { if (isOom(e)) jsOggOomUntil = Date.now() + 60000; throw e; }
+    catch (e) {
+      if (dec) { try { dec.free(); } catch (err) {} }
+      if (isOom(e)) jsOggOomUntil = Date.now() + 60000;
+      throw e;
+    }
     if (v.dead) { dec.free(); return; }
     v.dec = dec; v.srcs = new Set();
     const g = c.createGain(); g.gain.value = vol; g.connect(master); v.gain = g;
@@ -200,7 +204,24 @@
             else eof = true;
           }
         }
-      } catch (e) { if (isOom(e)) jsOggOomUntil = Date.now() + 60000; complain('music decode failed ' + path + ' ' + e); v.dead = true; }
+      } catch (e) {
+        if (isOom(e)) {
+          jsOggOomUntil = Date.now() + 60000;
+          try { dec.free(); } catch (err) {}
+          v.dec = null;
+          if (!v.dead && voices.get(v.id) === v) {
+            v.timer = setTimeout(() => {
+              v.timer = null;
+              if (!v.dead && voices.get(v.id) === v) {
+                jsMusic(v, path, vol, loop, offset).catch((err) => complain('music failed ' + path + ' ' + err));
+              }
+            }, 60000);
+          }
+          complain('music decode paused after OOM ' + path + ' ' + e);
+          return;
+        }
+        complain('music decode failed ' + path + ' ' + e); v.dead = true;
+      }
       busy = false;
       if (!v.dead && !eof) v.timer = setTimeout(pump, 400);
     }
