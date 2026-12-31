@@ -289,6 +289,46 @@ def tick():
 def install(ShowBase):
     from direct.showbase import SfxPlayer
 
+    cls = SfxPlayer.SfxPlayer
+    if not getattr(cls, "_ot_sfx_safe", False):
+        def _getLocalizedVolume(self, node, listenerNode=None, cutoff=None):
+            d = None
+            if node is not None and not node.isEmpty():
+                if listenerNode is not None and not listenerNode.isEmpty():
+                    d = node.getDistance(listenerNode)
+                else:
+                    import builtins
+                    b = getattr(builtins, "base", None)
+                    cam = getattr(b, "cam", None) if b is not None else None
+                    if cam is not None and not cam.isEmpty():
+                        d = node.getDistance(cam)
+            if not cutoff:
+                cutoff = self.cutoffDistance
+            if d is None or d > cutoff:
+                volume = 0
+            elif cls.UseInverseSquare:
+                sd = d * self.distanceScale
+                volume = min(1, 1 / (sd * sd or 1))
+            else:
+                volume = 1 - (d / (cutoff or 1))
+            return volume
+
+        def _setFinalVolume(self, sfx, node, volume, listenerNode, cutoff=None):
+            if node or (volume is not None):
+                if node and not node.isEmpty():
+                    finalVolume = self.getLocalizedVolume(node, listenerNode, cutoff)
+                else:
+                    finalVolume = 1
+                if volume is not None:
+                    finalVolume *= volume
+                if node is not None and not node.isEmpty():
+                    finalVolume *= node.getNetAudioVolume()
+                sfx.setVolume(finalVolume)
+
+        cls.getLocalizedVolume = _getLocalizedVolume
+        cls.setFinalVolume = _setFinalVolume
+        cls._ot_sfx_safe = True
+
     def createBaseAudioManagers(self):
         self.sfxPlayer = SfxPlayer.SfxPlayer()
         self.addSfxManager(WebAudioManager())
