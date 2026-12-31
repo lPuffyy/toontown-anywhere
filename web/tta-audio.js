@@ -73,9 +73,9 @@
       held.length = 0;
       pool.forEach((sl) => { if (!sl.el.paused) { held.push(sl.el); sl.el.pause(); } });
       if (keep) keep.pause();
-      if (ctx) ctx.suspend().catch((e) => log('suspend failed ' + e));
+      if (ctx) { const p = ctx.suspend(); if (p && p.catch) p.catch((e) => log('suspend failed ' + e)); }
     } else {
-      if (ctx) ctx.resume().catch((e) => log('resume failed ' + e));
+      if (ctx) { const p = ctx.resume(); if (p && p.catch) p.catch((e) => log('resume failed ' + e)); }
       if (keep) keep.play().catch(() => {});
       held.forEach((el) => el.play().catch(() => {}));
       held.length = 0;
@@ -134,7 +134,13 @@
     if (Date.now() < jsOggOomUntil) return Promise.reject(new Error('vorbis decoder paused after OOM'));
     const job = sfxQ.then(async () => {
       if (Date.now() < jsOggOomUntil) throw new Error('vorbis decoder paused after OOM');
-      if (!sfxDec) { const L = await vorbisLib(); const d = new L.OggVorbisDecoder(); await d.ready; sfxDec = d; }
+      if (!sfxDec) {
+        const L = await vorbisLib();
+        let d;
+        try { d = new L.OggVorbisDecoder(); await d.ready; }
+        catch (e) { if (d) { try { d.free(); } catch (err) {} } throw e; }
+        sfxDec = d;
+      }
       const r = await sfxDec.decodeFile(new Uint8Array(ab));
       await sfxDec.reset();
       if (!r || !r.samplesDecoded || !r.channelData.length) throw new Error('nothing decoded');
@@ -207,6 +213,9 @@
       } catch (e) {
         if (isOom(e)) {
           jsOggOomUntil = Date.now() + 60000;
+          if (v.srcs) { v.srcs.forEach((s) => { try { s.onended = null; s.stop(); } catch (err) {} }); v.srcs.clear(); }
+          try { if (v.gain) v.gain.disconnect(); } catch (err) {}
+          v.gain = null;
           try { dec.free(); } catch (err) {}
           v.dec = null;
           if (!v.dead && voices.get(v.id) === v) {
