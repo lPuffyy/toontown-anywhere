@@ -2025,7 +2025,9 @@
     } catch (e) {}
   })();
   const KEYINFO = { ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39],
-    ControlLeft: ['Control', 17], Delete: ['Delete', 46], End: ['End', 35], Home: ['Home', 36], AltLeft: ['Alt', 18], F8: ['F8', 119], F7: ['F7', 118], Tab: ['Tab', 9] };
+    ControlLeft: ['Control', 17], ControlRight: ['Control', 17], Delete: ['Delete', 46], End: ['End', 35], Home: ['Home', 36],
+    AltLeft: ['Alt', 18], AltRight: ['Alt', 18], ShiftLeft: ['Shift', 16], ShiftRight: ['Shift', 16],
+    MetaLeft: ['Meta', 91], MetaRight: ['Meta', 92], F8: ['F8', 119], F7: ['F7', 118], Tab: ['Tab', 9] };
   let keyMap = {};           // the player's key (event code) -> action id
   try { keyMap = JSON.parse(lsGet('tta_keys', '{}')) || {}; } catch (e) { keyMap = {}; }
   const saveKeys = () => lsSet('tta_keys', JSON.stringify(keyMap));
@@ -2052,8 +2054,12 @@
     if (!cv) return;
     const [key, kc] = KEYINFO[code];
     const down = type === 'keydown';
-    const ev = new KeyboardEvent(type, { key, code, keyCode: kc, which: kc, repeat: !!(e && e.repeat), bubbles: true, cancelable: true,
-      ctrlKey: (code === 'ControlLeft' && down) || !!(e && e.ctrlKey), altKey: (code === 'AltLeft' && down) || !!(e && e.altKey), shiftKey: !!(e && e.shiftKey) });
+    const loc = /Right$/.test(code) ? 2 : /Left$/.test(code) ? 1 : 0;
+    const ev = new KeyboardEvent(type, { key, code, keyCode: kc, which: kc, location: loc, repeat: !!(e && e.repeat), bubbles: true, cancelable: true,
+      ctrlKey: ((code === 'ControlLeft' || code === 'ControlRight') && down) || !!(e && e.ctrlKey),
+      altKey: ((code === 'AltLeft' || code === 'AltRight') && down) || !!(e && e.altKey),
+      shiftKey: ((code === 'ShiftLeft' || code === 'ShiftRight') && down) || !!(e && e.shiftKey),
+      metaKey: ((code === 'MetaLeft' || code === 'MetaRight') && down) || !!(e && e.metaKey) });
     try { Object.defineProperty(ev, 'keyCode', { get: () => kc }); Object.defineProperty(ev, 'which', { get: () => kc }); } catch (err) {}
     ev.ttaMade = true;
     try { cv.dispatchEvent(ev); } catch (err) { plog('JS| key send failed ' + err); }
@@ -2087,7 +2093,9 @@
   // switching away with a remapped key held: let it go in the game too
   // Also let go of the movement keys: a key held while switching away (Alt+Tab, another tab) never sends its key-up to the game, which then
   // thinks it is still held or has lost the keyboard, and the toon cannot move when the player comes back.
-  const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft', 'AltLeft'];
+  const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight',
+    'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight'];
   function releaseAll() {
     if (wasmDead || T.exiting) {
       Object.keys(heldKeys).forEach((c) => { delete heldKeys[c]; });
