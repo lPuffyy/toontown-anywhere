@@ -2027,7 +2027,7 @@
   const KEYINFO = { ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39],
     ControlLeft: ['Control', 17], ControlRight: ['Control', 17], Delete: ['Delete', 46], End: ['End', 35], Home: ['Home', 36],
     AltLeft: ['Alt', 18], AltRight: ['Alt', 18], ShiftLeft: ['Shift', 16], ShiftRight: ['Shift', 16],
-    MetaLeft: ['Meta', 91], MetaRight: ['Meta', 92], F8: ['F8', 119], F7: ['F7', 118], Tab: ['Tab', 9] };
+    MetaLeft: ['Meta', 91], MetaRight: ['Meta', 93], F8: ['F8', 119], F7: ['F7', 118], Tab: ['Tab', 9] };
   let keyMap = {};           // the player's key (event code) -> action id
   try { keyMap = JSON.parse(lsGet('tta_keys', '{}')) || {}; } catch (e) { keyMap = {}; }
   const saveKeys = () => lsSet('tta_keys', JSON.stringify(keyMap));
@@ -2054,7 +2054,7 @@
     if (!cv) return;
     const [key, kc] = KEYINFO[code];
     const down = type === 'keydown';
-    const loc = /Right$/.test(code) ? 2 : /Left$/.test(code) ? 1 : 0;
+    const loc = /^(Shift|Control|Alt|Meta)Right$/.test(code) ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(code) ? 1 : 0;
     const ev = new KeyboardEvent(type, { key, code, keyCode: kc, which: kc, location: loc, repeat: !!(e && e.repeat), bubbles: true, cancelable: true,
       ctrlKey: ((code === 'ControlLeft' || code === 'ControlRight') && down) || !!(e && e.ctrlKey),
       altKey: ((code === 'AltLeft' || code === 'AltRight') && down) || !!(e && e.altKey),
