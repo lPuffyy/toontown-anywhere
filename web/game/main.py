@@ -551,7 +551,8 @@ def boost_decals(root):
 
 from panda3d.core import Texture as _Tex
 try:
-    _FMT16 = "fmt16=1" in str(platform.window.location.search)
+    _q_fmt = str(platform.window.location.search)
+    _FMT16 = ("fmt16=1" in _q_fmt) or (bool(getattr(TTA, "tightMem", False)) and "fmt16=0" not in _q_fmt)
 except BaseException:
     _FMT16 = False
 from direct.showbase import Loader as _Loader
@@ -1000,7 +1001,7 @@ def TTA_mark(msg):
         pass
 
 
-def _free_leftovers():
+def _free_leftovers(include_all_so=True):
     """Let go of files that are only needed to start the engine. The browser build keeps its files in memory, so each of these costs memory all game."""
     try:
         import glob, os, sys, platform, traceback     # (all here: the browser runner can wipe this module's globals)
@@ -1010,7 +1011,12 @@ def _free_leftovers():
         freed = 0
         pkg = os.path.dirname(sys.modules["panda3d"].__file__)
         # The engine module is loaded: emptied, not removed, so that importing another part of panda3d later still finds it (by its file number).
-        for path in glob.glob(pkg + "/*.so"):
+        if include_all_so:
+            so_paths = glob.glob(pkg + "/*.so")
+        else:
+            core_so = getattr(sys.modules.get("panda3d.core"), "__file__", None)
+            so_paths = [core_so] if core_so and os.path.exists(core_so) else []
+        for path in so_paths:
             size = os.path.getsize(path)
             if size > 10_000_000:
                 open(path, "wb").close()
@@ -1020,10 +1026,12 @@ def _free_leftovers():
         for name in ("panda", "panda-model", "panda-walk*", "teapot", "ripple"):    # Panda's sample models, which the game never loads
             unused += glob.glob(pkg + "/models/%s.egg*" % name)
         for path in unused:
-            freed += os.path.getsize(path)
-            os.remove(path)
+            if os.path.exists(path):
+                freed += os.path.getsize(path)
+                os.remove(path)
         copy = page.dropEngineBytes() if hasattr(page, "dropEngineBytes") else 0
-        print("web: freed %.0f MB of start-up files and %.0f MB of the engine loader's copy" % (freed / 1e6, float(copy or 0) / 1e6))
+        if freed > 0 or (copy or 0) > 0:
+            print("web: freed %.0f MB of start-up files and %.0f MB of the engine loader's copy" % (freed / 1e6, float(copy or 0) / 1e6))
     except Exception:
         import traceback
         print("web: could not free the start-up files", traceback.format_exc())
@@ -1053,6 +1061,7 @@ async def main():
     _decals = boost_decals
     _sharpen = sharpen_world_textures
     _load_prc_data = loadPrcFileData
+    _frame_free_leftovers(False)
     _tta.pyReady = True
     print("web: ready, waiting for the page to download the game files and sign in")
     while not bool(_tta.go) and not bool(_tta.dbg):
@@ -1125,6 +1134,7 @@ async def main():
         print("web: ToontownStart returned; base =", getattr(_builtins, "base", None))
         _full_prec(_builtins.base)
         _depth_rst(_builtins.base)
+        _frame_free_leftovers(True)
     except BaseException:
         print("web: STARTUP FAILED")
         print(_tb.format_exc())
@@ -1261,7 +1271,7 @@ async def main():
                 except BaseException:
                     print("web: perf probes failed", _tb.format_exc())
             if frames == 300:
-                _frame_free_leftovers()
+                _frame_free_leftovers(True)
             if frames % 600 == 0:
                 print("web: frames", frames)
             if len(_pf["dts"]) >= 300:
