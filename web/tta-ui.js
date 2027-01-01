@@ -141,7 +141,7 @@
   // Everyone else is logged quietly: crash information, one device/sign-in line and a few startup stage timings.
   // No passwords, touches or ongoing frame timings are recorded. At most 400 lines per visit.
   let quietSent = 0, lastQuiet = '';
-  const QUIET_WANT = /Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
+  const QUIET_WANT = /AREA STUCK|Traceback|[A-Za-z_]*(Error|Exception)\b|STEP FAILED|reconnecting|webnet: (closed|error)|Aborted|TTA startup timing:/;
   function quietLog(m) {
     if (quietSent >= 400) return;
     let want = false;
@@ -207,7 +207,7 @@
     if (visit.lines.length > DL_LINES) visit.lines.shift();
     // Signs of a crash, for the question on the next sign-in screen. Ordinary play throws the odd traceback, so one alone
     // only counts when the visit ended soon after it.
-    if (/webglcontextlost: unrecovered|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
+    if (/AREA STUCK|webglcontextlost: unrecovered|Aborted\(|MemoryError|STEP FAILED \(\d{3,}/.test(m)) visit.fatal = 1;
     if (/Traceback|STEP FAILED|page error|unhandled/.test(m)) visit.errAt = Date.now();
     if (visit.fatal || /Traceback|(Error|Exception)\b|STEP FAILED|page error|unhandled|Aborted/.test(m)) dlSave();
     else if (!dlTimer) dlTimer = setTimeout(dlSave, 2000);
@@ -1492,6 +1492,30 @@
     try { await downloadAll(); showLogin(); plog('JS| startup login-ready totalMs=' + Math.round(performance.now() - T.bootStart)); }
     catch (e) { console.error(e); showError(String(e && e.stack || e)); }
   }
+  // After the graphics process was reset, or right after a page was closed or reloaded, a phone's browser can refuse to give a page any
+  // graphics for up to a few minutes. The game would start without a picture and stay on the loading screen for good. Ask first, and
+  // wait here, saying so, until the browser agrees. The test picture is let go of at once.
+  function canDraw() {
+    try {
+      const gl = document.createElement('canvas').getContext('webgl');
+      if (!gl || (gl.isContextLost && gl.isContextLost())) return false;
+      if (!T.gpu) { const ext = gl.getExtension('WEBGL_debug_renderer_info'); T.gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); }
+      const lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      return true;
+    } catch (e) { return false; }
+  }
+  async function graphicsReady() {
+    if (canDraw()) return;
+    const t0 = Date.now(), waited = () => Math.round((Date.now() - t0) / 1000);
+    plog('JS| session graphics not ready: the browser gives no picture, waiting');
+    while (!canDraw()) {
+      if (waited() < 150) setStatus('Waiting for graphics...', 'Your browser is resetting its graphics. This can take a minute or two. Toontown will start by itself.', null);
+      else setStatus('Still no graphics', 'Close your browser or the Toontown app completely, then open it again.', null);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+    plog('JS| session graphics came back after ' + waited() + ' s');
+    setStatus('Starting Toontown...', '', null);
+  }
   async function startGame(cookie) {
     T.gameStartAt = performance.now();
     login.style.display = 'none'; cardClose(); showLoad(true);
@@ -1504,6 +1528,7 @@
       clearTimeout(timer);
       if (r.ok) T.gameConfig = await r.text();
     } catch (e) { }
+    await graphicsReady();
     T.cookie = cookie; T.go = true;
     plog('JS| session user: ' + String(cookie).split(':')[0] + ' route ' + (T.wsUrl.indexOf('//' + location.host + '/') >= 0 ? 'tunnel' : 'direct'));       // the name only, never the password
   }
