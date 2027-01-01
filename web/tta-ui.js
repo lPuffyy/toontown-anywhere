@@ -15,9 +15,23 @@
       if (k && k.indexOf(OLD) === 0 && LS.getItem(NEW + k.slice(OLD.length)) === null) LS.setItem(NEW + k.slice(OLD.length), LS.getItem(k));
     }
   } catch (e) {}
+  // Legacy low-RAM iPhones (iPhone 6s/7/8/SE1: 2 GB RAM, capped at iOS 15-16)
+  const TIGHT_IOS = (() => {
+    try {
+      const ua = navigator.userAgent;
+      if (!/iPhone|iPod/.test(ua)) return false;
+      const m = /CPU iPhone OS (\d+)_/.exec(ua) || /Version\/(\d+)\./.exec(ua);
+      const ver = m ? parseInt(m[1], 10) : 0;
+      if (ver > 0 && ver <= 15) return true;
+      const lo = Math.min(screen.width || 0, screen.height || 0), hi = Math.max(screen.width || 0, screen.height || 0);
+      return ver > 0 && ver <= 16 && lo <= 375 && hi <= 667;
+    } catch (e) { return false; }
+  })();
+  const DEFAULT_RES = TIGHT_IOS ? '1' : '2';
   // storage names that hold the downloaded game files keep their earlier names, so those 390 MB are not fetched again
   const T = window.ttr = window.tta = {   // (the game code in the server pack still looks for window.ttr)
-    aa: (() => { try { return window.localStorage.getItem('tta_aa') === '0' ? '0' : '1'; } catch (e) { return '1'; } })(),
+    aa: (() => { try { const v = window.localStorage.getItem('tta_aa'); if (v === '0' || v === '1') return v; } catch (e) {} return TIGHT_IOS ? '0' : '1'; })(),
+    tightMem: TIGHT_IOS,
     pyReady: false, go: false, exiting: false, cleanExitPacket: '', gameConfig: '', typeBtn: '', dbg: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0, vh: 0, pycode: '', winW: 0, winH: 0, mc: 0, cookie: '', inp: '0,0,0,0,0,0,0,0', camN: 0, sprintN: 0, txtIn: 0, txtSub: 0, txtVal: '',
     // The game connection normally goes through the same address as the page (via the tunnel). A tester can use the direct route instead by opening
     // the page with ?ws=wss://ws.puffsco.com/ws (remembered on that device; ?ws=off goes back). Only addresses under our own domain are accepted:
@@ -57,8 +71,15 @@
     };
     try {
       const W = WebAssembly;
-      W.Module = new Proxy(W.Module, { construct: (t, a, n) => { note(a[0]); return Reflect.construct(t, a, n); } });
-      for (const f of ['instantiate', 'compile']) { const real = W[f]; W[f] = function (src) { note(src); return real.apply(W, arguments); }; }
+      W.Module = new Proxy(W.Module, { construct: (t, a, n) => { const m = Reflect.construct(t, a, n); note(a[0]); return m; } });
+      for (const f of ['instantiate', 'compile']) {
+        const real = W[f];
+        W[f] = function (src) {
+          const p = real.apply(W, arguments);
+          if (p && p.then) p.then(() => note(src), () => {});
+          return p;
+        };
+      }
     } catch (e) {}
     T.dropEngineBytes = () => {
       let n = 0;
@@ -311,7 +332,8 @@
     if (kbHold) return;
     measure(); fitTitle(); layouts.forEach((f) => f());      // (the title first: the sign-in layout then shrinks and lifts it to clear the fields on a short screen)
     // Open Toontown test build: draw at the page's own pixel size by default (a phone's full screen resolution is too slow); ?res=1.5 or ?res=2 for sharper
-    let cap = 2; try { cap = parseFloat(new URLSearchParams(location.search).get('res') || localStorage.getItem('tta_res') || '2') || 2; } catch (e) { cap = 2; }
+    const defCap = parseFloat(DEFAULT_RES);
+    let cap = defCap; try { cap = parseFloat(new URLSearchParams(location.search).get('res') || localStorage.getItem('tta_res') || DEFAULT_RES) || defCap; } catch (e) { cap = defCap; }
     cap = Math.max(0.5, Math.min(cap, 2));
     const dpr = Math.min(window.devicePixelRatio || 1, cap);
     // A tablet opened from the Home Screen reports a window a little shorter than its screen (iPad landscape: 796 of 820), so the game
@@ -477,10 +499,10 @@
   const vid = el('video', null, load); vid.id = 'tta-lvid'; vid.muted = true; vid.loop = true; vid.playsInline = true; vid.preload = 'none'; vid.setAttribute('playsinline', ''); vid.setAttribute('muted', ''); vid.style.display = 'none';
   const vsnd = el('button', null, load); vsnd.id = 'tta-vsnd'; vsnd.textContent = 'Sound: off'; vsnd.style.display = 'none';
   vsnd.addEventListener('click', () => { vid.muted = !vid.muted; if (!vid.muted) { vid.volume = 0.7; vid.play().catch(() => {}); } vsnd.textContent = vid.muted ? 'Sound: off' : 'Sound: on'; });
-  let vidBad = false; vid.addEventListener('error', () => { vidBad = true; vid.style.display = 'none'; vsnd.style.display = 'none'; });
+  let vidBad = TIGHT_IOS; vid.addEventListener('error', () => { if (!vid.getAttribute('src')) return; vidBad = true; vid.style.display = 'none'; vsnd.style.display = 'none'; });
   function vidRun(on) {
     if (vidBad) return;
-    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4?v=2'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) vid.pause();
+    if (on) { if (!vid.getAttribute('src')) vid.src = 'tta-install-movie.mp4?v=2'; const pr = vid.play(); if (pr && pr.catch) pr.catch(() => {}); } else if (vid.getAttribute('src')) { vid.pause(); vid.removeAttribute('src'); vid.load(); }
   }
   const bar = el('div', null, load); bar.id = 'tta-bar'; const barFill = el('i', null, bar);
   const status = el('div', null, load); status.id = 'tta-status';
@@ -584,7 +606,7 @@
     if (/[?&]lazyfs=1/.test(location.search)) localStorage.removeItem('tta_lazyfs');
     LAZYFS = localStorage.getItem('tta_lazyfs') !== '0';
   } catch (e) {}
-  const LZ_MIN = 16384, LZ_BLOCK = 262144, LZ_CACHE_MAX = 24 * 1048576;
+  const LZ_MIN = 16384, LZ_BLOCK = 262144, LZ_CACHE_MAX = (TIGHT_IOS ? 8 : 24) * 1048576;
   const LZ = T.lz = { files: 0, bytes: 0, saved: 0, blocks: 0, blockBytes: 0, ms: 0, hits: 0, slow: 0, maxMs: 0, errors: 0 };
   const lzCache = new Map(); let lzCacheBytes = 0;
   const lzPacks = new Map();              // pack address -> its saved copy as a Blob (on disk, not in memory)
@@ -600,7 +622,8 @@
       if (!local) x.setRequestHeader('Range', 'bytes=' + from + '-' + (from + LZ_BLOCK - 1));
       x.overrideMimeType('text/plain; charset=x-user-defined');    // the only way a synchronous request on the main thread can return bytes
       x.send(null);
-      if (local && x.status !== 200) throw new Error('status ' + x.status);
+      const expected = saved ? Math.min(LZ_BLOCK, Math.max(0, saved.size - from)) : 0;
+      if (local && (x.status !== 200 || (expected > 0 && !x.responseText.length))) throw new Error('status ' + x.status + ' len ' + x.responseText.length);
     } catch (e) {
       if (!local) { LZ.errors++; throw e; }
       plog('JS| mem the saved copy could not be read, asking the server instead: ' + e);
@@ -705,7 +728,9 @@
     const tr = performance.now(), created = !bp;
     if (!bp) {
       MEM.packBlobs++;
-      bp = (async () => {
+      const preloaded = lzPacks.get(e.key);
+      if (preloaded) bp = Promise.resolve(preloaded);
+      else bp = (async () => {
         if (store.cache) { const r = await store.cache.match(e.key); if (r) return await r.blob(); }
         else { const b = await idb.get(e.key); if (b) return b; }
         // the saved copy is gone (the browser cleared it, or it could not be kept): fetch the pack again
@@ -822,10 +847,12 @@
     let cache = null;
     try { if (typeof caches !== 'undefined' && !/nocache/.test(location.search)) cache = await caches.open('ttr-packs-v1'); } catch (e) { cache = null; }
     store.cache = cache;
-    if (LOWMEM && !cache) {            // low-memory mode needs the browser to keep the packs: check that it does
-      try { await idb.put('tta-probe', new Blob(['x'])); const pb = await idb.get('tta-probe'); await idb.del('tta-probe'); if (!pb) throw new Error('not kept'); }
-      catch (e) { LOWMEM = false; T.lowmem = false; plog('JS| mem low-memory mode turned off: this browser cannot keep the saved game files (' + e + ')'); }
+    let hasIdb = false;
+    if (!cache && (LOWMEM || LAZYFS)) {            // low-memory / lazy mode needs the browser to keep the packs: check that it does
+      try { await idb.put('tta-probe', new Blob(['x'])); const pb = await idb.get('tta-probe'); await idb.del('tta-probe'); if (!pb) throw new Error('not kept'); hasIdb = true; }
+      catch (e) { if (LOWMEM) { LOWMEM = false; T.lowmem = false; plog('JS| mem low-memory mode turned off: this browser cannot keep the saved game files (' + e + ')'); } }
     }
+    const canLazy = LAZYFS && !!(cache || hasIdb);
     const want = new Set(packs.map((p) => base + '/_packs/' + p[0] + '.zip?s=' + p[1]));   // the size is part of the address: a browser cache ignores everything after a # , so a changed pack was never fetched again
     try {
       if (cache) { for (const k of await cache.keys()) { if (!want.has(k.url.replace(location.origin, '')) && !want.has(k.url)) await cache.delete(k); } }
@@ -871,21 +898,24 @@
           MEM.stubs++; MEM.savedBytes += data.length - stub.length;
           return;
         }
-        if (LAZYFS && cache && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
+        if (canLazy && off !== null && !path.startsWith('_code/') && data.length >= LZ_MIN) { fsLazy(dest, key, off, data.length); return; }
         fsWrite(dest, off === null ? data : data.slice());      // (a decompressed file is already a copy)
       }, chunks ? (v) => chunks.push(v) : null);
       if (putP) await putP;
-      if (LAZYFS && cache) {
+      if (canLazy && cache) {
         try { const r = await cache.match(key); if (r) lzPacks.set(key, await r.blob()); } catch (e) { plog('JS| mem no saved copy to read ' + name + ' from: ' + e); }
       }
       if (chunks) { try { await idb.put(key, new Blob(chunks, { type: 'application/zip' })); } catch (e) { console.warn('could not save ' + name, e); } chunks = null; }
+      if (canLazy && !cache) {
+        try { const saved = blob || await idb.get(key); if (saved) lzPacks.set(key, saved); } catch (e) { plog('JS| mem no saved copy to read ' + name + ' from: ' + e); }
+      }
       done++; upd(fromNet);
       plog('JS| mem pack ' + name + ' loaded (' + mb(size) + ' MB, ' + (fresh ? 'downloaded' : 'from the saved copy') + '); game files in memory so far ' + mbs(MEM.fsBytes) + ' MB, ' + MEM.stubs + ' music stubs');
       plog('JS| startup pack ' + name + ' source=' + source + ' zipMB=' + mb(size) + ' elapsedMs=' + Math.round(performance.now() - packAt) + ' totalMs=' + Math.round(performance.now() - restoreAt));
       await sleep(0);
     }
     plog('JS| startup packs-ready elapsedMs=' + Math.round(performance.now() - restoreAt) + ' totalMs=' + Math.round(performance.now() - bootAt));
-    plog('JS| mem ALL PACKS LOADED: ' + packs.length + ' packs, ' + mb(total) + ' MB of zips; ' + mbs(MEM.fsBytes) + ' MB held in memory as ' + MEM.fsFiles + ' files; ' + MEM.stubs + ' music files kept in the saved pack (' + mbs(MEM.savedBytes) + ' MB not in memory); lowmem ' + (LOWMEM ? 'on' : 'off') + '; saved copies in ' + (cache ? 'Cache API' : 'IndexedDB'));
+    plog('JS| mem ALL PACKS LOADED: ' + packs.length + ' packs, ' + mb(total) + ' MB of zips; ' + mbs(MEM.fsBytes) + ' MB held in memory as ' + MEM.fsFiles + ' files; ' + MEM.stubs + ' music files kept in the saved pack (' + mbs(MEM.savedBytes) + ' MB not in memory)' + (LZ.files ? '; ' + LZ.files + ' lazy files (' + mbs(LZ.bytes) + ' MB not in memory)' : '') + '; lowmem ' + (LOWMEM ? 'on' : 'off') + '; saved copies in ' + (cache ? 'Cache API' : 'IndexedDB'));
     if (T.memBeat) T.memBeat('packs loaded');
     setStatus('Ready', '', 1);
   }
@@ -1683,7 +1713,7 @@
   const mine = (r) => !r.platforms || r.platforms.indexOf('web') >= 0;
   let setNote = null, setRestart = null;
   const BEHAVIOUR = {        // row id -> [current value, what choosing a value does]; a row this app has no behaviour for is left out
-    picture_quality: [() => String(lsGet('tta_res', '') || '2'), (v) => { lsSet('tta_res', v); relayout(); }],
+    picture_quality: [() => String(lsGet('tta_res', '') || DEFAULT_RES), (v) => { lsSet('tta_res', v); relayout(); }],
     smooth_edges: [() => T.aa, (v) => { lsSet('tta_aa', v); if (setNote) setNote.style.visibility = v === T.aa ? 'hidden' : ''; if (setRestart) setRestart.style.display = v === T.aa ? 'none' : ''; }],
     fps: [() => lsGet('tta_fps', '1'), (v) => { lsSet('tta_fps', v); applyFps(); }],
     cog_level_font_size: [() => lsGet('tta_cog_level_font_size', '100'), (v) => lsSet('tta_cog_level_font_size', v)],

@@ -7,8 +7,8 @@
   const bufs = new Map(), pend = new Map(), voices = new Map(), urls = new Map();
   // decoded sounds are kept (most recently used last) up to this many bytes; low-memory mode keeps fewer, and decodes a sound again when it is needed
   let bufBytes = 0, evicted = 0, decoded = 0;
-  const CAP_NORMAL = 90 * 1024 * 1024, CAP_LOWMEM = 40 * 1024 * 1024;
-  const cap = () => (window.tta && window.tta.lowmem ? CAP_LOWMEM : CAP_NORMAL);
+  const CAP_NORMAL = 90 * 1024 * 1024, CAP_LOWMEM = 40 * 1024 * 1024, CAP_TIGHT = 12 * 1024 * 1024;
+  const cap = () => (window.tta && window.tta.tightMem ? CAP_TIGHT : (window.tta && window.tta.lowmem ? CAP_LOWMEM : CAP_NORMAL));
   A.stats = () => ({ bytes: bufBytes, count: bufs.size, evicted, decoded, cap: cap() });
   const pool = [];
   function silentWav(samples) {
@@ -127,11 +127,13 @@
     vorbisLib().catch(() => {});
   }
   const isOgg = (ab) => ab.byteLength > 4 && new Uint8Array(ab, 0, 4).join() === '79,103,103,83';     // "OggS"
-  let sfxDec = null, sfxQ = Promise.resolve(), jsOggOomUntil = 0;
+  let sfxDec = null, sfxQ = Promise.resolve(), jsOggOomUntil = 0, sfxIdle = 0, sfxPending = 0;
   const isOom = (e) => /out of memory/i.test(String(e && e.message || e)) || (e instanceof RangeError && /memory|alloc/i.test(String(e.message || e)));
   // a whole short sound -> an AudioBuffer (decoded one at a time on one shared decoder)
   function jsDecode(ab) {
     if (Date.now() < jsOggOomUntil) return Promise.reject(new Error('vorbis decoder paused after OOM'));
+    if (sfxIdle) { clearTimeout(sfxIdle); sfxIdle = 0; }
+    sfxPending++;
     const job = sfxQ.then(async () => {
       if (Date.now() < jsOggOomUntil) throw new Error('vorbis decoder paused after OOM');
       if (!sfxDec) {
@@ -150,7 +152,16 @@
     });
     sfxQ = job.catch((e) => {
       if (isOom(e)) jsOggOomUntil = Date.now() + 60000;
+      if (sfxIdle) { clearTimeout(sfxIdle); sfxIdle = 0; }
       if (sfxDec) { try { sfxDec.free(); } catch (err) {} sfxDec = null; }
+    }).finally(() => {
+      if (--sfxPending === 0 && sfxDec && window.tta && window.tta.tightMem) {
+        if (sfxIdle) clearTimeout(sfxIdle);
+        sfxIdle = setTimeout(() => {
+          sfxIdle = 0;
+          if (sfxPending === 0 && sfxDec) { try { sfxDec.free(); } catch (err) {} sfxDec = null; }
+        }, 5000);
+      }
     });
     return job;
   }
@@ -158,6 +169,7 @@
 
   // music: decode ~3 seconds of the file at a time and queue it a few seconds ahead of what is playing
   const CHUNK = 48 * 1024, AHEAD = 6;
+  const ahead = () => (window.tta && window.tta.tightMem ? 3 : AHEAD);
   async function jsMusic(v, path, vol, loop, offset) {
     const waitMs = jsOggOomUntil - Date.now();
     if (waitMs > 0) {
@@ -202,7 +214,7 @@
     async function pump() {
       if (v.dead || busy) return; busy = true;
       try {
-        while (!v.dead && !eof && (nextT - c.currentTime) < AHEAD) {
+        while (!v.dead && !eof && (nextT - c.currentTime) < ahead()) {
           if (pos < u8.length) { const r = await dec.decode(u8.subarray(pos, pos + CHUNK)); pos += CHUNK; if (!v.dead) queue(r); }
           else {
             const r = await dec.flush(); if (!v.dead) queue(r);
