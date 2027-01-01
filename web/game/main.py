@@ -761,7 +761,7 @@ _DOM.DirectOptionMenu.__init__ = _dom_init
 # Keep the game's own on-screen items (chat buttons, laff meter, book, FPS) inside the phone's safe area (notch, rounded corners,
 # home bar). The layout code is shared with the native apps (hud.py); the page tells it how big the safe area is.
 import hud
-hud.install(ShowBase, lambda: (float(TTA.safeL), float(TTA.safeR), float(TTA.safeT), float(TTA.safeB), float(TTA.vh)))
+hud.install(ShowBase, lambda _tta=TTA: (float(_tta.safeL), float(_tta.safeR), float(_tta.safeT), float(_tta.safeB), float(_tta.vh)))
 
 
 def _install_smooth_walk():
@@ -1037,7 +1037,27 @@ def _free_leftovers(include_all_so=True):
         print("web: could not free the start-up files", traceback.format_exc())
 
 
+def _globals_keeper(names, log=print):
+    """The browser runner can wipe this module's globals while the game runs; every function here that looks a name up then raises NameError.
+    Returns a function that puts back whatever has gone (names that are still there keep their current value) and says so the first times."""
+    kept = dict(names)
+    told = [0]
+
+    def restore():
+        if all(k in names for k in kept):
+            return 0
+        gone = [k for k in kept if k not in names]
+        for k in gone:
+            names[k] = kept[k]
+        told[0] += 1
+        if told[0] <= 3:
+            log("web: put back %d wiped names (time %d): %s" % (len(gone), told[0], ", ".join(sorted(gone)[:12])))
+        return len(gone)
+    return restore
+
+
 async def main():
+    _restore_names = _globals_keeper(main.__globals__)
     # Keep frame helpers alive when the game resets its __main__ globals.
     _frame_sync_size = _sync_size
     _frame_anchor_hud = _anchor_hud
@@ -1210,6 +1230,7 @@ async def main():
     _sf = {"n": 0}                                    # how many steps have raised
     _pf = {"last": None, "dts": [], "steps": []}      # frame timing: how long frames take, and how much of that is the game's own step
     while True:
+        _restore_names()
         b = getattr(_builtins, "base", None)
         if b is not None:
             try:
