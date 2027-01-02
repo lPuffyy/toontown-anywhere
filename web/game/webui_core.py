@@ -353,14 +353,17 @@ def ui_action(down, age=0.0, canceled=False):
 
 
 def ui_tug_active():
-    """1 while the tug-of-war minigame is being played (it needs fast alternating left/right presses)."""
+    """1 while a Left/Right tap-pad minigame (tug-of-war or Bossbot Boardroom Hijinks) is being played."""
     try:
         import builtins
         cr = getattr(getattr(builtins, "base", None), "cr", None)
         if cr is None:
             return 0
         for do in list(cr.doId2do.values()):
-            if type(do).__name__ == "DistributedTugOfWarGame" and getattr(do, "arrowKeys", None):
+            name = type(do).__name__
+            if name == "DistributedTugOfWarGame" and getattr(do, "arrowKeys", None):
+                return 1
+            if name == "DistCogdoBoardroomGame" and getattr(do, "_arrowKeys", None) and not getattr(do, "_finished", False):
                 return 1
     except BaseException:
         pass
