@@ -238,6 +238,8 @@ class CConnectionRepository:
         if str(_wn.state) in ("closed", "idle"):
             return False           # the connection is gone: do not queue for the next one
         payload = bytes(dg.getMessage())
+        if len(payload) >= 2 and struct.unpack("<H", payload[:2])[0] == 120:
+            payload = struct.pack("<H", CLIENT_OBJECT_UPDATE_FIELD) + payload[2:]
         if len(payload) >= 2 and struct.unpack("<H", payload[:2])[0] == CLIENT_LOGIN_TOONTOWN:
             if self._login_sent:
                 _log("dropped a second CLIENT_LOGIN_TOONTOWN on this connection")

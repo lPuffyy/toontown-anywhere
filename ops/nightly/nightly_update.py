@@ -283,7 +283,7 @@ class Updater:
         log("server code: %d files differ from the running container%s" % (len(self.changed_code), " (DC files changed)" if self.dc_changed else ""))
 
     # ---- image mode: the server is the image GitHub built for this commit, not files copied into the old container ----------------
-    SERVER_PATHS = ["otp", "toontown", "otpy", "etc", "docker", "astron", "linux", "requirements.txt", ".dockerignore"]
+    SERVER_PATHS = ["otp", "toontown", "otpy", "etc", "docker", "astron", "otpgo", "linux", "requirements.txt", ".dockerignore"]
 
     def load_state(self):
         try:

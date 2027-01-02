@@ -145,7 +145,7 @@ print("web: image types:", [(_r.getType(i).getName(), list(_r.getType(i).getExte
 from panda3d.core import loadPrcFileData
 
 for line in ("load-display pandagles2", "audio-library-name null", "toontown-auto-run 0", "want-dev #f",
-             "connect-method native", "sync-video 0", "notify-level warning",
+             "astron-support #f", "connect-method native", "sync-video 0", "notify-level warning",
              "garbage-collect-states-rate 0.05", "uniquify-transforms 0", "transform-cache 0"):       # the engine's cache clean-up checked everything every frame and grew to 10 ms a frame
     loadPrcFileData("", line)
 # The server runs in normal mode, so the game must too: dev mode makes the client ask the server for a cog factory's level spec (which a
