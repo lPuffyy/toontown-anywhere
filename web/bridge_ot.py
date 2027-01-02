@@ -1,4 +1,4 @@
-"""WebSocket (from the browser page) <-> the local Open Toontown Astron client port.   venv python bridge_ot.py"""
+"""WebSocket (from the browser page) <-> the local Open Toontown OtpGo client port.   venv python bridge_ot.py"""
 import asyncio
 
 import websockets

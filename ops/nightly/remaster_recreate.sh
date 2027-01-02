@@ -12,7 +12,7 @@ exec docker run -d --name ot-remaster -p 7382:80 --restart no \
     -v $D/web:/ot/web \
     -v $D/data:/ot/data \
     -v $D/run.sh:/ot/run.sh:ro \
-    -v $D/src/astron/databases:/ot/src/astron/databases \
+    -v $D/src/otpgo/databases:/ot/src/otpgo/databases \
     -v $D/ot/src/config:/ot/src/config \
     -v $D/src/data:/ot/src/data \
     -v $D/src/estate_data:/ot/src/estate_data \
