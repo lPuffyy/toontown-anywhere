@@ -89,23 +89,21 @@ _exit_manager = None
 
 
 def _prepare_clean_exit():
-    """Prepare the normal clean-disconnect message for the page to send even if
-    a game task fails. Use the loaded DC schema and the transport's framing."""
+    """Prepare the normal OTP clean-disconnect message (CLIENT_DISCONNECT=37)
+    for the page to send even if a game task fails."""
     global _exit_manager
     b = getattr(builtins, "base", None)
     cr = getattr(b, "cr", None)
-    manager = getattr(cr, "astronLoginManager", None)
-    if manager is None or manager is _exit_manager:
+    if cr is None or cr is _exit_manager:
         return
-    packet = manager.dclass.clientFormatUpdate("requestCleanDisconnect", manager.doId, [])
-    payload = bytes(packet.getMessage())
+    payload = struct.pack("<H", 37)  # CLIENT_DISCONNECT in classic OTP
     header_size = cr.getTcpHeaderSize()
     if header_size == 2:
         payload = struct.pack("<H", len(payload)) + payload
     elif header_size == 4:
         payload = struct.pack("<I", len(payload)) + payload
     T.cleanExitPacket = base64.b64encode(payload).decode("ascii")
-    _exit_manager = manager
+    _exit_manager = cr
 
 
 def _auto_reconnect():

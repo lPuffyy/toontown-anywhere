@@ -12,8 +12,9 @@ from panda3d.core import Datagram, DatagramIterator, ClockObject
 import panda3d.direct as _direct
 
 WS_URL = "ws://localhost:8766"      # set by the page before the game starts
-CLIENT_OBJECT_SET_FIELD = 120
-STATESERVER_OBJECT_SET_FIELD = 2020
+CLIENT_OBJECT_UPDATE_FIELD = 24
+STATESERVER_OBJECT_UPDATE_FIELD = 2004
+CLIENT_LOGIN_TOONTOWN = 125
 
 _JS = """
 window.webnet = {
@@ -108,7 +109,7 @@ class CConnectionRepository:
         self._out = []          # framed bytes waiting for the socket to open
         self._inbuf = b""
         self._started = False
-        self._hello_sent = False    # the server takes CLIENT_HELLO once per connection; a second one gets the player thrown out (error 108, then 106)
+        self._login_sent = False    # OTP takes CLIENT_LOGIN_TOONTOWN once per connection
 
     # ---- simple settings ----
     def getDcFile(self):
@@ -187,13 +188,12 @@ class CConnectionRepository:
     def connectNative(self, url=None):
         _log("opening", WS_URL, "for", url)
         _wn.open(WS_URL)
-        # a new connection starts clean: anything queued while the old one was closing must not go out first (the server only accepts
-        # CLIENT_HELLO as the first packet and throws the player out with error 107 otherwise)
+        # a new connection starts clean: anything queued while the old one was closing must not go out first
         self._out = []
         self._bundle_msgs = []
         self._simulated_disconnect = False
         self._inbuf = b""
-        self._hello_sent = False
+        self._login_sent = False
         self._started = True
         return True        # the socket opens in the background; sends wait until it is open
 
@@ -238,11 +238,11 @@ class CConnectionRepository:
         if str(_wn.state) in ("closed", "idle"):
             return False           # the connection is gone: do not queue for the next one
         payload = bytes(dg.getMessage())
-        if len(payload) >= 2 and struct.unpack("<H", payload[:2])[0] == 1:      # CLIENT_HELLO
-            if self._hello_sent:
-                _log("dropped a second CLIENT_HELLO on this connection")        # the account-creation and login screens can both send one
+        if len(payload) >= 2 and struct.unpack("<H", payload[:2])[0] == CLIENT_LOGIN_TOONTOWN:
+            if self._login_sent:
+                _log("dropped a second CLIENT_LOGIN_TOONTOWN on this connection")
                 return True
-            self._hello_sent = True
+            self._login_sent = True
         if self._tcp_header_size == 2:
             frame = struct.pack("<H", len(payload)) + payload
         elif self._tcp_header_size == 4:
@@ -327,7 +327,7 @@ class CConnectionRepository:
             self._msg_type = self._di.getUint16()
             if not self._handle_datagrams_internally:
                 return True
-            if self._msg_type in (CLIENT_OBJECT_SET_FIELD, STATESERVER_OBJECT_SET_FIELD):
+            if self._msg_type in (CLIENT_OBJECT_UPDATE_FIELD, STATESERVER_OBJECT_UPDATE_FIELD):
                 if self._handle_c_updates:
                     if self._has_owner_view:
                         self._handle_update_field_owner()
@@ -533,9 +533,9 @@ class CDistributedSmoothNodeBase:
             packer.rawPackUint8(1)
             packer.rawPackUint64(self._do_id)
             packer.rawPackUint64(self._ai_id)
-            packer.rawPackUint16(STATESERVER_OBJECT_SET_FIELD)
+            packer.rawPackUint16(STATESERVER_OBJECT_UPDATE_FIELD)
         else:
-            packer.rawPackUint16(CLIENT_OBJECT_SET_FIELD)
+            packer.rawPackUint16(CLIENT_OBJECT_UPDATE_FIELD)
         packer.rawPackUint32(self._do_id)
         packer.rawPackUint16(field.getNumber())
         packer.beginPack(field)

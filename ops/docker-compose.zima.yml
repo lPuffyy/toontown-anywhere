@@ -24,7 +24,7 @@ services:
       - "7380:80"                     # the Cloudflare tunnel points at this port
     volumes:
       - /DATA/AppData/ot-live/src/resources:/ot/src/resources:ro
-      - /DATA/AppData/ot-live/src/astron/databases:/ot/src/astron/databases
+      - /DATA/AppData/ot-live/src/otpgo/databases:/ot/src/otpgo/databases
       # state the game writes next to its code: suit buildings, gardens, magic word settings. Not in the image, so keep them here.
       - /DATA/AppData/ot-live/src/data:/ot/src/data
       - /DATA/AppData/ot-live/src/estate_data:/ot/src/estate_data
